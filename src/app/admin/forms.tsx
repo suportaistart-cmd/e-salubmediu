@@ -32,21 +32,20 @@ export function FormSablon({ uaturi }: { uaturi: { id: string; denumire: string 
   );
 }
 
-export function FormColector({ propus }: { propus?: { id: string; cui: string; denumire: string; autorizatie_numar: string | null; autorizatie_valabila_pana: string | null } }) {
+export function FormColector() {
   const [s, a, l] = useActionState(adaugaColector, {});
   return (
     <form action={a} className="grid gap-3 md:grid-cols-4">
-      {propus && <input type="hidden" name="propus_id" value={propus.id} />}
-      <Camp eticheta="CUI"><input name="cui" required defaultValue={propus?.cui} className={inputCls} /></Camp>
-      <Camp eticheta="Denumire"><input name="denumire" required defaultValue={propus?.denumire} className={inputCls} /></Camp>
+      <Camp eticheta="CUI"><input name="cui" required className={inputCls} /></Camp>
+      <Camp eticheta="Denumire"><input name="denumire" required className={inputCls} /></Camp>
       <Camp eticheta="Adresă"><input name="adresa" className={inputCls} /></Camp>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="operator_uat" /> Operator de salubrizare UAT</label>
-      <Camp eticheta="Autorizație nr."><input name="aut_numar" defaultValue={propus?.autorizatie_numar ?? ""} className={inputCls} /></Camp>
+      <Camp eticheta="Autorizație nr."><input name="aut_numar" className={inputCls} /></Camp>
       <Camp eticheta="Emitent"><input name="aut_emitent" placeholder="APM Constanța" className={inputCls} /></Camp>
-      <Camp eticheta="Valabilă până la"><input name="aut_valabil" type="date" defaultValue={propus?.autorizatie_valabila_pana ?? ""} className={inputCls} /></Camp>
+      <Camp eticheta="Valabilă până la"><input name="aut_valabil" type="date" className={inputCls} /></Camp>
       <Camp eticheta="Operații" ajutor="ex. R12 R13 D15"><input name="aut_operatii" className={inputCls} /></Camp>
       <Camp eticheta="Coduri autorizate" ajutor="Separate prin virgulă, ex. 20 03 01, 15 01 01"><textarea name="aut_coduri" rows={2} className={`${inputCls} md:col-span-4`} /></Camp>
-      <div className="md:col-span-4 space-y-2"><R s={s} /><Buton disabled={l}>{propus ? "Validează și adaugă în registru" : "Salvează colectorul"}</Buton></div>
+      <div className="md:col-span-4 space-y-2"><R s={s} /><Buton disabled={l}>Salvează colectorul</Buton></div>
     </form>
   );
 }

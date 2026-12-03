@@ -39,7 +39,9 @@ export function FormContract(p: {
           <input name="nou_denumire" placeholder="Denumire" required className={inputCls} />
           <input name="nou_autorizatie" placeholder="Nr. autorizație de mediu" className={inputCls} />
           <input name="nou_valabila" type="date" title="Autorizația e valabilă până la" className={inputCls} />
-          <p className="text-xs text-amber-900 md:col-span-4">Până la validare, predările către acest colector rămân la „rezidual”.</p>
+          <label className="text-sm md:col-span-4">Autorizația de mediu (PDF sau poză)
+            <input name="nou_autorizatie_doc" type="file" accept="image/*,application/pdf" className="mt-1 block w-full text-sm" /></label>
+          <p className="text-xs text-amber-900 md:col-span-4">Colectorul intră direct în listă. Fără autorizație valabilă pe codul predat, predarea rămâne la „rezidual”.</p>
         </div>
       )}
       <Camp eticheta="Număr contract"><input name="numar" required className={inputCls} /></Camp>

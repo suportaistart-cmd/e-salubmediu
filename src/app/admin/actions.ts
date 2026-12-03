@@ -36,10 +36,6 @@ export async function adaugaColector(_: Stare, f: FormData): Promise<Stare> {
     });
     if (e2) return { eroare: e2.message };
   }
-  if (t(f, "propus_id")) {
-    const { error: e3 } = await sb.rpc("valideaza_colector", { p_propus: t(f, "propus_id"), p_colector: data.id });
-    if (e3) return { eroare: e3.message };
-  }
   revalidatePath("/admin");
   return { ok: "Colectorul a fost salvat." };
 }

@@ -9,11 +9,10 @@ export default async function Admin() {
   const { sb, user } = await utilizatorCurent();
   const { data: eu } = await sb.from("utilizatori").select("este_admin_platforma").eq("id", user!.id).single();
   if (!eu?.este_admin_platforma) notFound();
-  const [{ data: uaturi }, { data: sabloane }, { data: colectori }, { data: propusi }, { data: firme }] = await Promise.all([
+  const [{ data: uaturi }, { data: sabloane }, { data: colectori }, { data: firme }] = await Promise.all([
     sb.from("uat").select("id, denumire").order("denumire"),
     sb.from("sabloane_uat").select("*, uat(denumire)").order("valabil_de_la", { ascending: false }),
     sb.from("colectori").select("id, cui, denumire, este_operator_uat, autorizatii_colectori(numar, valabil_pana_la)").order("denumire"),
-    sb.from("colectori_propusi").select("*").is("validat_ca", null),
     sb.from("firme").select("id, denumire, cui, stare_abonament, abonament_pana_la").order("creat_la", { ascending: false }),
   ]);
   return (
@@ -29,11 +28,6 @@ export default async function Admin() {
         </Tabel>
         <div className="mt-4"><FormSablon uaturi={uaturi ?? []} /></div>
       </Card>
-      {(propusi ?? []).length > 0 && (
-        <Card titlu="Colectori propuși de firme (de validat)">
-          {(propusi ?? []).map((p) => <div key={p.id} className="mb-4 rounded-lg border border-amber-200 p-3"><FormColector propus={p} /></div>)}
-        </Card>
-      )}
       <Card titlu="Registrul colectorilor">
         <Tabel cap={["Colector", "CUI", "Autorizații"]}>
           {(colectori ?? []).map((c) => (

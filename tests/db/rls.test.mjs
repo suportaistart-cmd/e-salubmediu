@@ -227,6 +227,19 @@ test('codul cu contract separat nu intră în declarație', async () => {
   assert.deepEqual(e.detaliu.coduri_contract_separat, ['15 01 01']);
 });
 
+test('firma adaugă singură colectorul, fără validare; autorizația se verifică automat', async () => {
+  const id = await ca(A, async (q) => (await q(
+    `select adauga_colector($1, 'RO 99887766', 'Colector Nou SRL', 'AUT-9', current_date + 100, '{15 01 01}', null) id`, [firmaA])).rows[0].id);
+  const id2 = await ca(B, async (q) => (await q(
+    `select adauga_colector($1, '99887766', 'Alt nume', 'AUT-9', current_date + 100, '{15 01 01}', null) id`, [firmaB])).rows[0].id);
+  assert.equal(id, id2);
+  const n = (await sql('select count(*)::int n from autorizatii_colectori where colector_id = $1', [id])).rows[0].n;
+  assert.equal(n, 1);
+  const ok = (await sql(`select (autorizatie_valabila($1, '15 01 01', current_date)).id is not null v`, [id])).rows[0].v;
+  assert.equal(ok, true);
+  await assert.rejects(ca(A, (q) => q(`select adauga_colector($1, 'abc', 'X', null, null, '{}', null)`, [firmaA])));
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(
