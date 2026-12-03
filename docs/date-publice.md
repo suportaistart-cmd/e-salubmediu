@@ -23,3 +23,8 @@ Colectori publici găsiți: BIOECOLAB SRL (SNCU; collecto.ro), FEROMIN SRL (cere
 ## Operatori licențiați ANRSC (Constanța)
 10 operatori cu licență de salubrizare (S) sau colectare separată (C), încărcați în 0007. Sursa: [ANRSC, licențe valabile la 02.11.2026](https://www.anrsc.ro/wp-content/uploads/2026/11/evidenta-licente-sal-02.11.2026.pdf).
 Încercate fără rezultat: AFM (doar liste Rabla/VSU), PJGD Constanța ([ecoteca](https://ecoteca.ro/wp-content/uploads/2026/11/261117_PJGD_Constanta_compressed.pdf) are doar primele 30 de pagini; anexa B cu operatori lipsește), CJC, GNM, Prefectura (fără liste). Site-ul APM Constanța nu se poate citi automat.
+
+## IRIDEX GROUP SALUBRIZARE SRL
+Operator ADI Dobrogea Zona 2 (contract 12/31.07.2024) și contracte directe (Topalu 2026, Mihai Viteazu, Tortoman, Albești). Legat în platformă de 14 UAT-uri (0008). CUI: de verificat (nu apare în lista ANRSC).
+Tarife operator propuse iulie 2026 (lei/t, nu e confirmată adoptarea): Zona 1 reciclabil 500,10, rezidual 336,14, biodeșeu 307,91, voluminos 320,12 (96,04 lei/m³ → 300 kg/m³), C&D 433,83 (368,76 lei/m³ → 850 kg/m³); Zona 3 reciclabil 510,98, rezidual 340,04. [ziuaconstanta.ro, 25.07.2026](https://www.ziuaconstanta.ro/in-constanta/sedinte-consiliu/majorarea-salariului-minim-creste-tarifele-la-salubrizare-in-judetul-constanta-mandat-special-in-consiliul-judetean-pentru-modificarea-contractelor-iridex-947241.html)
+Atenție: sursele se contrazic privind ce UAT-uri sunt în Zona 1 vs. Zona 3 la contractele din 15.01.2026.
