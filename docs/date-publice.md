@@ -9,3 +9,13 @@
 | Taxa Constanța non-casnic fără contract | 20 lei/pers/lună × 3 (proiect, nu textul adoptat) | proiect HCL de mai sus | nu (neconfirmat) |
 | Taxa Cogealac non-casnic fără contract | 3 × tarifele cumulate; dens. 350 kg/m³ rezidual, 100 reciclabil, 300 voluminos | HCL Cogealac 35/2025 | nu (cifre OCR neclare) |
 | Lista colectorilor autorizați | nu e publică (APM nu publică autorizațiile) | economica.net, apr. 2025 | nu |
+
+## Concurenți (pagini publice, 2026-12-03)
+
+| Platformă | Ce face | Preț | Observații |
+|---|---|---|---|
+| [Registrul Deșeurilor](https://registrul-deseurilor.ro/) | evidență HG 856, Anexa 3, rapoarte Excel lunare/anuale, poză dovadă, 300+ colectori (doar în cont) | 39,99 lei/lună sau 439,99 lei/an + TVA; colectori 79,99 lei/lună | „plătim noi amenda”; fără declarația către UAT |
+| WasteBill | evidență, calendar raportări, academie, marketplace | necunoscut (site indisponibil) | articole 2022 |
+| E-GES (Green Environment Support) | evidență pentru firme cu mai multe puncte | ~10 EUR + TVA/lună | doar articol ZF 2025 |
+
+Colectori publici găsiți: BIOECOLAB SRL (SNCU; collecto.ro), FEROMIN SRL (cerere autorizare colectare, M. Kogălniceanu; anunt-de-mediu.ro). Pagina APM Constanța nu a putut fi citită automat.
