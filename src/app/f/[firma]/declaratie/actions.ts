@@ -14,14 +14,6 @@ export async function calculeaza(firmaId: string, punct: string, an: number): Pr
   redirect(`${cale(firmaId)}?punct=${punct}&an=${an}`);
 }
 
-export async function aproba(firmaId: string, estimareId: string, _: Stare, form: FormData): Promise<Stare> {
-  const { sb } = await contextFirma(firmaId);
-  const { error } = await sb.rpc("aproba_estimare", { p_id: estimareId, p_motiv: String(form.get("motiv") ?? "") });
-  if (error) return { eroare: error.message };
-  revalidatePath(cale(firmaId));
-  return { ok: "Aprobat." };
-}
-
 export async function genereaza(firmaId: string, estimareId: string): Promise<void> {
   const { sb } = await contextFirma(firmaId);
   const { data, error } = await sb.rpc("genereaza_declaratie", { p_estimare: estimareId });

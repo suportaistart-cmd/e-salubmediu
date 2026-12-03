@@ -169,7 +169,7 @@ test('luna închisă se corectează doar cu motiv, iar jurnalul nu se poate ște
   await assert.rejects(sql('delete from jurnal_modificari'));
 });
 
-test('estimarea din norme, scăderea de peste 20% și aprobarea', async () => {
+test('estimarea din norme; scăderea indicatorilor trece doar cu dovadă, fără aprobare', async () => {
   const ind = async (cod) => (await sql('select id from indicatori where cod = $1', [cod])).rows[0].id;
   const [mp10, ang] = [await ind('mp10'), await ind('angajat')];
   // magazin 50 m² (5 × 10 m²) + 2 angajați, 365 zile: (5×1,80 + 2×0,22) × 365 = 3445,6 kg
@@ -182,16 +182,17 @@ test('estimarea din norme, scăderea de peste 20% și aprobarea', async () => {
   assert.equal(Number(e1.suma), Math.round(3.4456 * 541.37 * 3 * 100) / 100);
   assert.equal(e1.stare, 'valida');
 
-  // 2026: firma scade la 1 angajat și 2 × 10 m² → scădere > 20%
+  // 2026: firma scade la 1 angajat și 2 × 10 m², fără dovezi → declarația e blocată
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values
     ($1, $2, 2026, $3, 2), ($1, $2, 2026, $4, 1)`, [firmaA, punctA, mp10, ang]));
   const e2 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2026) id', [punctA])).rows[0].id);
-  const stare = (await sql('select stare from estimari where id = $1', [e2])).rows[0].stare;
-  assert.equal(stare, 'in_aprobare');
-  await assert.rejects(ca(A, (q) => q('select genereaza_declaratie($1)', [e2])));
-  await assert.rejects(ca(A, (q) => q(`select aproba_estimare($1, 'mi-am aprobat singur')`, [e2])), /consultant/);
-  await ca(consA, (q) => q(`select aproba_estimare($1, 'REVISAL și contract nou verificate')`, [e2]));
-  const decl = await ca(A, async (q) => (await q('select genereaza_declaratie($1) id', [e2])).rows[0].id);
+  assert.equal((await sql('select stare from estimari where id = $1', [e2])).rows[0].stare, 'lipsa_dovada');
+  await assert.rejects(ca(A, (q) => q('select genereaza_declaratie($1)', [e2])), /dovada/);
+  // cu documentele încărcate, trece automat
+  const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'revisal', 'x/revisal', 'h-revisal', $2) returning id`, [firmaA, A])).rows[0].id;
+  await sql('update valori_indicatori set document_id = $1 where punct_lucru_id = $2 and an = 2026', [doc, punctA]);
+  const e3 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2026) id', [punctA])).rows[0].id);
+  const decl = await ca(A, async (q) => (await q('select genereaza_declaratie($1) id', [e3])).rows[0].id);
   assert.ok(decl);
   // firma nu poate scrie direct în estimari
   await assert.rejects(ca(A, (q) => q(`update estimari set total_kg = 1 where id = $1`, [e2])));

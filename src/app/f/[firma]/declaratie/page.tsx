@@ -3,7 +3,7 @@ import { anCurent, contextFirma } from "@/lib/firma";
 import { data as fData, kg, lei } from "@/lib/format";
 import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { calculeaza, genereaza } from "./actions";
-import { FormAprobare, FormDecizie, FormDepusa, FormPlata } from "./forms";
+import { FormDecizie, FormDepusa, FormPlata } from "./forms";
 
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
 
@@ -11,7 +11,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
   const { firma } = await params;
   const sp = await searchParams;
   const an = Number(sp.an ?? anCurent());
-  const { sb, rol } = await contextFirma(firma);
+  const { sb } = await contextFirma(firma);
   const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire, uat(denumire)").eq("firma_id", firma).order("creat_la");
   const punct = sp.punct ?? puncte?.[0]?.id;
   if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
@@ -22,7 +22,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
-  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[] } | undefined;
+  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; fara_dovada?: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[] } | undefined;
   const ale = (declaratii ?? []).filter((d) => d.punct_lucru_id === punct && d.an === an);
 
   return (
@@ -70,14 +70,10 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
               </dl>
               {det.coduri_contract_separat.length > 0 && <p className="text-xs text-stone-500">Coduri excluse din declarație (contract separat): {det.coduri_contract_separat.join(", ")}.</p>}
               {det.nu_e_necesara_declaratie && <Mesaj tip="ok">Firma are contract cu operatorul, iar UAT-ul nu impune taxa firmelor cu contract: nu e nevoie de declarație.</Mesaj>}
-              {e.stare === "in_aprobare" && (
-                <Mesaj tip="atentie">
-                  Cantitatea scade cu peste 20% față de anul trecut. Declarația se generează după aprobarea consultantului firmei sau a administratorului platformei.
-                  {rol === "consultant" && <FormAprobare firmaId={firma} estimareId={e.id} />}
-                </Mesaj>
+              {e.stare === "lipsa_dovada" && (
+                <Mesaj tip="atentie">Încarcă documentul doveditor pentru indicatorii care au scăzut față de anul trecut: {(det.fara_dovada ?? []).join(", ")}. Apoi recalculează.</Mesaj>
               )}
-              {e.stare === "aprobata" && <Mesaj tip="ok">Scădere aprobată: {e.motiv_aprobare}</Mesaj>}
-              {e.stare !== "in_aprobare" && !det.nu_e_necesara_declaratie && (
+              {e.stare !== "lipsa_dovada" && !det.nu_e_necesara_declaratie && (
                 <form action={genereaza.bind(null, firma, e.id)}><button className="rounded-lg bg-green-800 px-4 py-2 text-sm text-white">Generează declarația</button></form>
               )}
             </div>

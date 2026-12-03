@@ -1,23 +1,10 @@
 "use client";
 import { useActionState } from "react";
-import { adaugaDecizie, adaugaPlata, aproba, marcheazaDepusa } from "./actions";
+import { adaugaDecizie, adaugaPlata, marcheazaDepusa } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
 function Rezultat({ s }: { s: { eroare?: string; ok?: string } }) {
   return <>{s.eroare && <Mesaj tip="eroare">{s.eroare}</Mesaj>}{s.ok && <Mesaj tip="ok">{s.ok}</Mesaj>}</>;
-}
-
-export function FormAprobare({ firmaId, estimareId }: { firmaId: string; estimareId: string }) {
-  const [s, a, l] = useActionState(aproba.bind(null, firmaId, estimareId), {});
-  return (
-    <form action={a} className="mt-3 space-y-2">
-      <Camp eticheta="Motivul aprobării" ajutor="Ex. „REVISAL din martie: 3 angajați în loc de 5”.">
-        <input name="motiv" required className={inputCls} />
-      </Camp>
-      <Buton disabled={l}>Aprob scăderea</Buton>
-      <Rezultat s={s} />
-    </form>
-  );
 }
 
 export function FormDepusa({ firmaId, declaratieId }: { firmaId: string; declaratieId: string }) {

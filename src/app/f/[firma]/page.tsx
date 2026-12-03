@@ -38,8 +38,8 @@ export default async function CeAmDeFacut({ params }: { params: Promise<{ firma:
       if (!p.profil_id) s.push({ text: `Alege activitatea pentru „${p.denumire}”`, link: `/f/${firma}/puncte/${p.id}` });
       else if (!(valori ?? []).some((v) => v.punct_lucru_id === p.id))
         s.push({ text: `Completează indicatorii ${an} pentru „${p.denumire}”`, detaliu: "Angajați, suprafață etc., cu documentul fiecăruia.", link: `/f/${firma}/puncte/${p.id}?an=${an}` });
-      if ((estimari ?? []).some((e) => e.punct_lucru_id === p.id && e.stare === "in_aprobare"))
-        s.push({ text: `Scăderea pentru „${p.denumire}” așteaptă aprobarea consultantului`, link: `/f/${firma}/declaratie?punct=${p.id}&an=${an}` });
+      if ((estimari ?? []).some((e) => e.punct_lucru_id === p.id && e.stare === "lipsa_dovada"))
+        s.push({ text: `Încarcă dovada pentru indicatorii care au scăzut la „${p.denumire}”`, link: `/f/${firma}/puncte/${p.id}?an=${an}` });
     }
     for (const d of (declaratii ?? []).filter((d) => d.stare !== "depusa"))
       s.push({ text: `Depune declarația ${d.an} (${lei(d.suma)}) și marchează-o depusă`, link: `/f/${firma}/declaratie?punct=${d.punct_lucru_id}&an=${d.an}`, urgent: true });
