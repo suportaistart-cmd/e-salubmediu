@@ -1,0 +1,99 @@
+import Link from "next/link";
+import { anCurent, contextFirma } from "@/lib/firma";
+import { kg, luna as fLuna } from "@/lib/format";
+import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
+import { evidentaAn } from "./date";
+import { confirmaLuna, inchideLuna } from "./actions";
+
+const LUNI = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "nov", "dec"];
+
+export default async function Evidenta({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string }> }) {
+  const { firma } = await params;
+  const sp = await searchParams;
+  const an = Number(sp.an ?? anCurent());
+  const { sb, gestioneaza } = await contextFirma(firma);
+  const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma).order("creat_la");
+  const punct = sp.punct ?? puncte?.[0]?.id;
+  if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
+  const [randuri, { data: inchise }, { data: coduri }] = await Promise.all([
+    evidentaAn(sb, firma, punct, an),
+    sb.from("luni_inchise").select("luna").eq("punct_lucru_id", punct).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
+    sb.from("coduri_deseuri").select("cod, denumire"),
+  ]);
+  const den = new Map((coduri ?? []).map((c) => [c.cod, c.denumire]));
+  const inch = new Set((inchise ?? []).map((l) => l.luna));
+  const perCod = new Map<string, Map<number, typeof randuri[number]>>();
+  for (const r of randuri) {
+    if (!perCod.has(r.cod_deseu)) perCod.set(r.cod_deseu, new Map());
+    perCod.get(r.cod_deseu)!.set(new Date(r.luna).getMonth(), r);
+  }
+  const neconf = [...new Set(randuri.filter((r) => r.neconfirmate > 0 && new Date(r.luna) <= new Date()).map((r) => r.luna))];
+  const lunaTrecuta = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 10); })();
+
+  return (
+    <>
+      <Titlu titlu="Evidența gestiunii deșeurilor" subtitlu="HG 856/2002, Anexa 1: lunar, pe fiecare cod. Se completează singură din predări."
+        actiune={
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <form className="flex gap-2">
+              <select name="punct" defaultValue={punct} className="rounded border border-stone-300 px-2 py-1">
+                {(puncte ?? []).map((p) => <option key={p.id} value={p.id}>{p.denumire}</option>)}
+              </select>
+              <input name="an" type="number" defaultValue={an} className="w-24 rounded border border-stone-300 px-2 py-1" />
+              <button className="underline">Arată</button>
+            </form>
+            <Link className="rounded-lg border border-stone-300 bg-white px-3 py-1" href={`/f/${firma}/evidenta/export?an=${an}&punct=${punct}`}>Export Excel (CSV)</Link>
+          </div>
+        } />
+      <div className="space-y-5">
+        {neconf.length > 0 && (
+          <Card titlu="De confirmat">
+            <p className="mb-3 text-sm text-stone-600">Cantitățile din declarație se consideră predate operatorului UAT. Confirmă lunar că nu s-a schimbat nimic.</p>
+            <div className="flex flex-wrap gap-2">
+              {neconf.map((l) => (
+                <form key={l} action={confirmaLuna.bind(null, firma, punct, l)}>
+                  <button className="rounded-lg bg-green-800 px-3 py-1.5 text-sm text-white">Confirm {fLuna(l)}</button>
+                </form>
+              ))}
+            </div>
+          </Card>
+        )}
+        <Card titlu={`Anul ${an}, cantități în kg`}>
+          {perCod.size === 0 ? <p className="text-sm text-stone-600">Nicio predare în acest an.</p> : (
+            <Tabel cap={["Cod", ...LUNI, "Total"]}>
+              {[...perCod.entries()].map(([cod, luni]) => {
+                const total = [...luni.values()].reduce((s, r) => s + Number(r.total_kg), 0);
+                return (
+                  <tr key={cod}>
+                    <td className="px-2 py-2"><span className="font-mono">{cod}</span><span className="block max-w-48 text-xs text-stone-500">{den.get(cod)}</span></td>
+                    {LUNI.map((_, i) => {
+                      const r = luni.get(i);
+                      return (
+                        <td key={i} className="px-2 py-2 text-right tabular-nums">
+                          {r ? Number(r.total_kg).toLocaleString("ro-RO", { maximumFractionDigits: 1 }) : ""}
+                          {r?.din_declaratie_kg && <span className="block text-[10px] text-stone-500">{r.neconfirmate ? "declarat" : "declarat ✓"}</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="px-2 py-2 text-right font-medium tabular-nums">{kg(total)}</td>
+                  </tr>
+                );
+              })}
+            </Tabel>
+          )}
+          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitate din declarația de impunere, considerată predată operatorului UAT. O cântărire reală în aceeași lună o înlocuiește.</p>
+        </Card>
+        {gestioneaza && (
+          <Card titlu="Închiderea lunii">
+            <p className="mb-3 text-sm text-stone-600">După închidere, predările lunii se corectează doar cu motiv, care rămâne în jurnal.</p>
+            {inch.has(lunaTrecuta) ? <Mesaj tip="ok">{fLuna(lunaTrecuta)} este închisă.</Mesaj> : (
+              <form action={inchideLuna.bind(null, firma, punct, lunaTrecuta)}>
+                <button className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm">Închide {fLuna(lunaTrecuta)}</button>
+              </form>
+            )}
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}

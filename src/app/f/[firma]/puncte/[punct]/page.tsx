@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { anCurent, contextFirma } from "@/lib/firma";
+import { Card, Mesaj, Titlu } from "@/components/ui";
+import { FormIndicator, FormProfil } from "./forms";
+
+export default async function Punct({ params, searchParams }: { params: Promise<{ firma: string; punct: string }>; searchParams: Promise<{ an?: string }> }) {
+  const { firma, punct } = await params;
+  const an = Number((await searchParams).an ?? anCurent());
+  const { sb } = await contextFirma(firma);
+  const { data: p } = await sb.from("puncte_lucru").select("*, uat(id, denumire), profiluri_activitate(id, denumire, coduri_deseuri_tipice)").eq("id", punct).single();
+  if (!p) notFound();
+  const { data: sablon } = await sb.rpc("sablon_valabil", { p_uat: p.uat_id, p_an: an });
+  const [{ data: profiluri }, { data: norme }, { data: valori }] = await Promise.all([
+    sb.from("profiluri_activitate").select("id, denumire").order("denumire"),
+    sb.from("norme").select("kg_pe_zi, sursa, sablon_uat_id, indicatori(id, denumire, unitate, document_doveditor)").eq("profil_id", p.profil_id ?? ""),
+    sb.from("valori_indicatori").select("indicator_id, valoare, document_id").eq("punct_lucru_id", punct).eq("an", an),
+  ]);
+  type N = { kg_pe_zi: number; sursa: string; sablon_uat_id: string | null; indicatori: { id: string; denumire: string; unitate: string; document_doveditor: string } };
+  const sablonId = (sablon as { id?: string } | null)?.id ?? null;
+  const pe = new Map<string, N>();
+  for (const n of (norme ?? []) as unknown as N[]) {
+    if (n.sablon_uat_id && n.sablon_uat_id !== sablonId) continue;
+    const existent = pe.get(n.indicatori.id);
+    if (!existent || (n.sablon_uat_id && !existent.sablon_uat_id)) pe.set(n.indicatori.id, n);
+  }
+  const val = new Map((valori ?? []).map((v) => [v.indicator_id, v]));
+
+  return (
+    <>
+      <Titlu titlu={p.denumire} subtitlu={`${p.adresa} · ${p.uat?.denumire}`}
+        actiune={<div className="flex gap-2 text-sm">{[an - 1, an, an + 1].map((a) => (
+          <Link key={a} href={`?an=${a}`} className={`rounded-lg border px-3 py-1 ${a === an ? "border-green-800 bg-green-50 text-green-900" : "border-stone-300"}`}>{a}</Link>
+        ))}</div>} />
+      <div className="space-y-5">
+        <Card titlu="Activitatea">
+          <FormProfil firmaId={firma} punctId={punct} profilId={p.profil_id} caen={p.cod_caen} zile={p.zile_functionare_an} sezonier={p.sezonier} profiluri={profiluri ?? []} />
+          {p.profiluri_activitate && (
+            <p className="mt-3 text-xs text-stone-500">Coduri de deșeuri tipice: {p.profiluri_activitate.coduri_deseuri_tipice.join(", ")}</p>
+          )}
+        </Card>
+        <Card titlu={`Indicatorii pentru ${an}`}>
+          <p className="mb-2 text-sm text-stone-600">
+            Norma pe unitate e fixă și nu se poate modifica. Cantitatea scade doar dacă scad indicatorii, fiecare cu documentul lui oficial.
+          </p>
+          {!sablonId && <Mesaj tip="atentie">Regulile UAT-ului {p.uat?.denumire} pentru {an} nu sunt încă introduse în platformă. Se folosesc normele SR 13400:2016, iar calculul sumei va fi posibil după ce administratorul adaugă HCL-ul.</Mesaj>}
+          {pe.size === 0 ? (
+            <p className="text-sm text-stone-600">Alege profilul de activitate ca să apară indicatorii.</p>
+          ) : (
+            [...pe.values()].map((n) => (
+              <FormIndicator key={n.indicatori.id} firmaId={firma} punctId={punct} an={an} indicatorId={n.indicatori.id}
+                denumire={n.indicatori.denumire} unitate={n.indicatori.unitate} dovada={n.indicatori.document_doveditor}
+                valoare={val.get(n.indicatori.id)?.valoare ?? null} areDocument={!!val.get(n.indicatori.id)?.document_id}
+                norma={n.kg_pe_zi} sursaNorma={n.sablon_uat_id ? "HCL" : "SR 13400:2016"} zile={p.zile_functionare_an} />
+            ))
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

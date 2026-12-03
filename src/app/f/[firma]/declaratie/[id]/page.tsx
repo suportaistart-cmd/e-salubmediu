@@ -1,0 +1,53 @@
+import { notFound } from "next/navigation";
+import { contextFirma } from "@/lib/firma";
+import { data as fData, kg, lei } from "@/lib/format";
+import { Printeaza } from "@/components/printeaza";
+
+export default async function DeclaratiePrint({ params }: { params: Promise<{ firma: string; id: string }> }) {
+  const { firma, id } = await params;
+  const { sb, firma: f } = await contextFirma(firma);
+  const { data: d } = await sb.from("declaratii").select("*, estimari(*), puncte_lucru(denumire, adresa, cod_caen, uat(denumire))").eq("id", id).single();
+  if (!d) notFound();
+  const e = d.estimari;
+  const det = e.detaliu as { indicatori: { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number }[]; tarif: number; multiplicator: number; coduri_contract_separat: string[] };
+  const { data: s } = await sb.from("sabloane_uat").select("hcl_numar, hcl_data").eq("id", e.sablon_uat_id).maybeSingle();
+  const c = "border border-stone-400 px-2 py-1";
+  return (
+    <div className="mx-auto max-w-3xl bg-white p-8 text-sm leading-relaxed">
+      <div className="mb-4 flex justify-end"><Printeaza /></div>
+      <p className="nu-printa mb-4 rounded border border-sky-200 bg-sky-50 p-3 text-sky-900">
+        Model general. Când formularul oficial al UAT-ului {d.puncte_lucru.uat.denumire} e încărcat în platformă, declarația se generează pe acel formular.
+      </p>
+      <p>Către: Primăria {d.puncte_lucru.uat.denumire}</p>
+      <h1 className="my-4 text-center text-lg font-semibold">
+        DECLARAȚIE {d.tip === "rectificativa" ? "RECTIFICATIVĂ " : ""}pentru stabilirea taxei speciale de salubrizare<br />persoane juridice, anul {d.an}
+      </h1>
+      <p>
+        Subscrisa <b>{f.denumire}</b>, CUI {f.cui}, nr. Registrul Comerțului {f.nr_reg_com ?? "—"}, cu sediul în {f.sediu ?? "—"},
+        declar pentru punctul de lucru <b>{d.puncte_lucru.denumire}</b>, situat în {d.puncte_lucru.adresa}
+        {d.puncte_lucru.cod_caen && <>, activitate CAEN {d.puncte_lucru.cod_caen}</>}, următoarele:
+      </p>
+      <table className="my-4 w-full border-collapse">
+        <thead><tr><th className={c}>Indicator</th><th className={c}>Valoare</th><th className={c}>Normă kg/zi</th><th className={c}>Zile</th><th className={c}>kg/an</th></tr></thead>
+        <tbody>
+          {det.indicatori.map((i) => (
+            <tr key={i.indicator}><td className={c}>{i.indicator}</td><td className={c}>{i.valoare} {i.unitate}</td><td className={c}>{i.kg_pe_zi}</td><td className={c}>{i.zile}</td><td className={c}>{kg(i.kg_an)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p>Cantitate anuală estimată: <b>{kg(e.total_kg)}</b>, din care reciclabile predate cu documente: {kg(e.reciclat_kg)}.</p>
+      <p>Cantitate taxabilă: <b>{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "tone" : "m³"}</b>{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}.</p>
+      <p>Tarif: {lei(det.tarif)} / {e.unitate === "tona" ? "tonă" : "m³"}{Number(det.multiplicator) !== 1 && `, multiplicator ${det.multiplicator}`}.</p>
+      <p className="mt-2 text-base">Taxa anuală: <b>{lei(d.suma)}</b></p>
+      {det.coduri_contract_separat.length > 0 && <p className="mt-2">Deșeurile cu codurile {det.coduri_contract_separat.join(", ")} sunt predate pe contract separat și nu fac obiectul prezentei declarații.</p>}
+      <p className="mt-4 text-xs text-stone-600">
+        Normele de calcul: {e.sursa_norme}{s?.hcl_numar ? `, HCL nr. ${s.hcl_numar}/${fData(s.hcl_data)}` : ""}. Calculat la {fData(e.calculat_la)}, versiunea {d.versiune}.
+      </p>
+      <p className="mt-6">Declar pe propria răspundere că datele de mai sus sunt corecte și complete.</p>
+      <div className="mt-10 grid grid-cols-2 gap-6">
+        <div>Data: ____________</div>
+        <div className="text-center">Reprezentant legal<br />(nume, semnătură, ștampilă)<div className="mt-10 border-t border-stone-400" /></div>
+      </div>
+    </div>
+  );
+}

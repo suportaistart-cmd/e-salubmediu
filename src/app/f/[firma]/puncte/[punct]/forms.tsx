@@ -1,0 +1,62 @@
+"use client";
+import { useActionState } from "react";
+import { actualizeazaPunct, salveazaIndicator } from "../actions";
+import { Buton, Mesaj, inputCls } from "@/components/ui";
+
+export function FormIndicator(p: {
+  firmaId: string; punctId: string; an: number; indicatorId: string; denumire: string; unitate: string;
+  dovada: string; valoare: number | null; areDocument: boolean; norma: number | null; sursaNorma: string; zile: number;
+}) {
+  const [stare, actiune, inLucru] = useActionState(salveazaIndicator.bind(null, p.firmaId, p.punctId), {});
+  return (
+    <form action={actiune} className="grid items-end gap-3 border-b border-stone-100 py-4 md:grid-cols-[1.4fr_1fr_1.4fr_auto]">
+      <input type="hidden" name="an" value={p.an} />
+      <input type="hidden" name="indicator_id" value={p.indicatorId} />
+      <div className="text-sm">
+        <div className="font-medium">{p.denumire}</div>
+        <div className="text-xs text-stone-500">
+          Normă: {p.norma ?? "—"} kg/zi pe {p.unitate} ({p.sursaNorma})
+          {p.valoare != null && p.norma != null && <> · ≈ {Math.round(p.valoare * p.norma * p.zile).toLocaleString("ro-RO")} kg/an</>}
+        </div>
+      </div>
+      <label className="text-sm">
+        <span className="text-xs text-stone-500">Valoare ({p.unitate})</span>
+        <input name="valoare" type="number" step="0.01" min={0} required defaultValue={p.valoare ?? ""} className={inputCls} />
+      </label>
+      <label className="text-sm">
+        <span className="text-xs text-stone-500">Dovada: {p.dovada} {p.areDocument && "✓ încărcată"}</span>
+        <input name="document" type="file" accept="image/*,application/pdf" className="block w-full text-xs" />
+      </label>
+      <div className="flex flex-col gap-1">
+        <Buton type="submit" disabled={inLucru}>Salvează</Buton>
+        {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
+        {stare.ok && <span className="text-xs text-green-800">{stare.ok}</span>}
+      </div>
+    </form>
+  );
+}
+
+export function FormProfil(p: { firmaId: string; punctId: string; profilId: string | null; caen: string | null; zile: number; sezonier: boolean; profiluri: { id: string; denumire: string }[] }) {
+  const [stare, actiune, inLucru] = useActionState(actualizeazaPunct.bind(null, p.firmaId, p.punctId), {});
+  return (
+    <form action={actiune} className="grid items-end gap-3 md:grid-cols-[2fr_1fr_1fr_auto_auto]">
+      <label className="text-sm"><span className="text-xs text-stone-500">Profil de activitate</span>
+        <select name="profil_id" defaultValue={p.profilId ?? ""} className={inputCls}>
+          {p.profiluri.map((x) => <option key={x.id} value={x.id}>{x.denumire}</option>)}
+        </select>
+      </label>
+      <label className="text-sm"><span className="text-xs text-stone-500">Cod CAEN</span>
+        <input name="cod_caen" defaultValue={p.caen ?? ""} className={inputCls} />
+      </label>
+      <label className="text-sm"><span className="text-xs text-stone-500">Zile de funcționare/an</span>
+        <input name="zile" type="number" min={1} max={366} defaultValue={p.zile} className={inputCls} />
+      </label>
+      <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="sezonier" defaultChecked={p.sezonier} /> Sezonier</label>
+      <div>
+        <Buton type="submit" variant="secundar" disabled={inLucru}>Salvează</Buton>
+        {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
+        {stare.ok && <span className="ml-2 text-xs text-green-800">{stare.ok}</span>}
+      </div>
+    </form>
+  );
+}
