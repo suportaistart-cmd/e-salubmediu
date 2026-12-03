@@ -1,0 +1,11 @@
+# Date publice găsite (2026-12-03)
+
+| Ce | Valoare | Sursa | În platformă |
+|---|---|---|---|
+| Zone colectare SMID (6 zone, 62 UAT) | Tabel 2-1 | [Studiu oportunitate 2020](https://www.primariatechirghiol.ro/wp-content/uploads/2021/04/Anexa-2-la-PROIECT-HCL-NR.5-S.O.F-Constanta_SMID.pdf) | da (0006) |
+| Operator Constanța | Polaris M Holding SRL | [proiect HCL taxa salubrizare](https://primaria-constanta.ro/wp-content/uploads/2024/09/proiect-HCL-taxa-salubrizare.pdf) | da |
+| Operator Cogealac | Serv. Local Salubrizare Cogealac; IRIDEX (sortare/TMB/depozit) | [HCL Cogealac 35/2025](https://www.primariacogealac.ro/wp-content/uploads/2026/01/HCL-35-2025.pdf) | da |
+| Formular declarație Constanța (non-casnic) | adresă imobil + data impunerii, fără cantități; termen 30 zile | [SPIT Constanța](https://www.spit-ct.ro/wp-content/uploads/2026/03/Declaratie-de-impunere-taxa-de-salubrizare_2026-1.pdf) | nu încă |
+| Taxa Constanța non-casnic fără contract | 20 lei/pers/lună × 3 (proiect, nu textul adoptat) | proiect HCL de mai sus | nu (neconfirmat) |
+| Taxa Cogealac non-casnic fără contract | 3 × tarifele cumulate; dens. 350 kg/m³ rezidual, 100 reciclabil, 300 voluminos | HCL Cogealac 35/2025 | nu (cifre OCR neclare) |
+| Lista colectorilor autorizați | nu e publică (APM nu publică autorizațiile) | economica.net, apr. 2025 | nu |
