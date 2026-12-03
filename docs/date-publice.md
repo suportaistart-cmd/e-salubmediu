@@ -19,3 +19,7 @@
 | E-GES (Green Environment Support) | evidență pentru firme cu mai multe puncte | ~10 EUR + TVA/lună | doar articol ZF 2025 |
 
 Colectori publici găsiți: BIOECOLAB SRL (SNCU; collecto.ro), FEROMIN SRL (cerere autorizare colectare, M. Kogălniceanu; anunt-de-mediu.ro). Pagina APM Constanța nu a putut fi citită automat.
+
+## Operatori licențiați ANRSC (Constanța)
+10 operatori cu licență de salubrizare (S) sau colectare separată (C), încărcați în 0007. Sursa: [ANRSC, licențe valabile la 02.11.2026](https://www.anrsc.ro/wp-content/uploads/2026/11/evidenta-licente-sal-02.11.2026.pdf).
+Încercate fără rezultat: AFM (doar liste Rabla/VSU), PJGD Constanța ([ecoteca](https://ecoteca.ro/wp-content/uploads/2026/11/261117_PJGD_Constanta_compressed.pdf) are doar primele 30 de pagini; anexa B cu operatori lipsește), CJC, GNM, Prefectura (fără liste). Site-ul APM Constanța nu se poate citi automat.
