@@ -34,7 +34,7 @@ export default async function Punct({ params, searchParams }: { params: Promise<
         ))}</div>} />
       <div className="space-y-5">
         <Card titlu="Activitatea">
-          <FormProfil firmaId={firma} punctId={punct} profilId={p.profil_id} caen={p.cod_caen} zile={p.zile_functionare_an} sezonier={p.sezonier} profiluri={profiluri ?? []} />
+          <FormProfil firmaId={firma} punctId={punct} profilId={p.profil_id} caen={p.cod_caen} zile={p.zile_functionare_an} sezonier={p.sezonier} tomberonReziduale={p.tomberon_reziduale_l} tomberonReciclabile={p.tomberon_reciclabile_l} profiluri={profiluri ?? []} />
           {p.profiluri_activitate && (
             <p className="mt-3 text-xs text-stone-500">Coduri de deșeuri tipice: {p.profiluri_activitate.coduri_deseuri_tipice.join(", ")}</p>
           )}

@@ -9,7 +9,7 @@ export default async function DeclaratiePrint({ params }: { params: Promise<{ fi
   const { data: d } = await sb.from("declaratii").select("*, estimari(*), puncte_lucru(denumire, adresa, cod_caen, uat(denumire))").eq("id", id).single();
   if (!d) notFound();
   const e = d.estimari;
-  const det = e.detaliu as { indicatori: { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number }[]; tarif: number; multiplicator: number; coduri_contract_separat: string[] };
+  const det = e.detaliu as { indicatori: { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number }[]; tarif: number; multiplicator: number; coduri_contract_separat: string[]; categorii?: { categorie: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number }[] };
   const { data: s } = await sb.from("sabloane_uat").select("hcl_numar, hcl_data").eq("id", e.sablon_uat_id).maybeSingle();
   const c = "border border-stone-400 px-2 py-1";
   return (
@@ -36,9 +36,20 @@ export default async function DeclaratiePrint({ params }: { params: Promise<{ fi
         </tbody>
       </table>
       <p>Cantitate anuală estimată: <b>{kg(e.total_kg)}</b>, din care reciclabile predate cu documente: {kg(e.reciclat_kg)}.</p>
+      {det.categorii && det.categorii.length > 0 ? (
+        <table className="my-4 w-full border-collapse">
+          <thead><tr><th className={c}>Categorie tomberon</th><th className={c}>kg/an</th><th className={c}>Densitate kg/m³</th><th className={c}>m³/an</th><th className={c}>Tomberon</th><th className={c}>Preț/tomberon</th><th className={c}>Nr. tomberoane</th><th className={c}>Tarif lei/m³</th><th className={c}>Valoare</th></tr></thead>
+          <tbody>
+            {det.categorii.map((t) => (
+              <tr key={t.categorie}><td className={c}>{t.categorie === "reciclabile" ? "Reciclabile" : "Reziduale (inclusiv bio)"}</td><td className={c}>{kg(t.kg)}</td><td className={c}>{t.densitate_kg_m3}</td><td className={c}>{Number(t.mc).toLocaleString("ro-RO")}</td><td className={c}>{t.tomberon_litri} l ({kg(t.kg_pe_tomberon)})</td><td className={c}>{lei(t.pret_tomberon)}</td><td className={c}>{Number(t.nr_tomberoane).toLocaleString("ro-RO")}</td><td className={c}>{lei(t.tarif_lei_m3)}</td><td className={c}>{lei(t.suma)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      ) : <>
       <p>Cantitate taxabilă: <b>{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "tone" : "m³"}</b>{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}.</p>
       <p>Tarif: {lei(det.tarif)} / {e.unitate === "tona" ? "tonă" : "m³"}{Number(det.multiplicator) !== 1 && `, multiplicator ${det.multiplicator}`}.</p>
-      <p className="mt-2 text-base">Taxa anuală: <b>{lei(d.suma)}</b></p>
+      </>}
+      <p className="mt-2 text-base">Taxa anuală{det.categorii && det.categorii.length > 0 ? " (fără TVA)" : ""}: <b>{lei(d.suma)}</b></p>
       {det.coduri_contract_separat.length > 0 && <p className="mt-2">Deșeurile cu codurile {det.coduri_contract_separat.join(", ")} sunt predate pe contract separat și nu fac obiectul prezentei declarații.</p>}
       <p className="mt-4 text-xs text-stone-600">
         Normele de calcul: {e.sursa_norme}{s?.hcl_numar ? `, HCL nr. ${s.hcl_numar}/${fData(s.hcl_data)}` : ""}. Calculat la {fData(e.calculat_la)}, versiunea {d.versiune}.
