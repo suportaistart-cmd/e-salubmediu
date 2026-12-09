@@ -241,6 +241,66 @@ test('firma adaugă singură colectorul, fără validare; autorizația se verifi
   await assert.rejects(ca(A, (q) => q(`select adauga_colector($1, 'abc', 'X', null, null, '{}', null)`, [firmaA])));
 });
 
+test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după volum și densitate', async () => {
+  const murfatlar = (await sql(`select id from uat where denumire = 'Murfatlar'`)).rows[0].id;
+  const profil = (await sql(`select id from profiluri_activitate where cod = 'magazin'`)).rows[0].id;
+  const ang = (await sql(`select id from indicatori where cod = 'angajat'`)).rows[0].id;
+  const punct = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, profil_id, tomberon_reziduale_l, tomberon_reciclabile_l)
+     values ($1, 'Murfatlar', 'Str. 3', $2, $3, 240, 1100) returning id`, [firmaA, murfatlar, profil])).rows[0].id);
+  // 10 angajați × 0,22 kg/zi × 365 = 803 kg
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2027, $3, 10)`,
+    [firmaA, punct, ang]));
+  // 100 kg reciclabile și 70 kg biodegradabile predate documentat în 2027 (data e în viitor față de azi: se ocolesc trigerele doar în test)
+  const c = await db.connect();
+  try {
+    await c.query('begin'); await c.query(`set local session_replication_role = replica`);
+    await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, '15 01 01', 100, '2027-03-10', 'aviz', 'M-1', 'reciclare')`, [firmaA, punct, colector]);
+    await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, '20 01 08', 70, '2027-03-10', 'aviz', 'M-2', 'rezidual')`, [firmaA, punct, colector]);
+    await c.query('commit');
+  } finally { c.release(); }
+  const id = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2027) id', [punct])).rows[0].id);
+  const e = (await sql('select * from estimari where id = $1', [id])).rows[0];
+  const cat = Object.fromEntries(e.detaliu.categorii.map((c) => [c.categorie, c]));
+  assert.equal(e.unitate, 'm3');
+  assert.equal(Number(cat.reziduale.tarif_lei_m3), 269);
+  assert.equal(Number(cat.reciclabile.tarif_lei_m3), 310.52);
+  // reziduale: 803 − 100 − 70 = 633 kg / 350 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 350 kg
+  assert.equal(Number(cat.reziduale.kg), 633);
+  assert.equal(Number(cat.biodegradabile.kg), 70);
+  assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 350);
+  assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
+  assert.equal(Number(cat.reziduale.kg_pe_tomberon), 84);
+  assert.equal(Number(cat.reziduale.densitate_kg_m3), 350);
+  assert.equal(Number(cat.reciclabile.densitate_kg_m3), 150);
+  // reciclabile: 100 kg / 150 kg/m³; container 1100 l = 1,1 × 310,52 lei
+  assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
+  // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
+  const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 350 * 269 * 100) / 100;
+  assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
+  // 2026: tarifele și densitățile din 2026 (bio 450 kg/m³, 138,56 lei/m³)
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2026, $3, 10)`,
+    [firmaA, punct, ang]));
+  const id26 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2026) id', [punct])).rows[0].id);
+  const c26 = Object.fromEntries((await sql('select detaliu from estimari where id = $1', [id26])).rows[0].detaliu.categorii.map((c) => [c.categorie, c]));
+  assert.equal(Number(c26.reziduale.tarif_lei_m3), 117.65);
+  assert.equal(Number(c26.reciclabile.tarif_lei_m3), 75.02);
+  assert.equal(Number(c26.biodegradabile.tarif_lei_m3), 138.56);
+  assert.equal(Number(c26.biodegradabile.densitate_kg_m3), 450);
+  // 2025 nu are reguli pentru Murfatlar
+  await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2025)', [punct])), /regulile UAT/);
+});
+
+test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150, bio 350 kg/m³', async () => {
+  const d = Object.fromEntries((await sql(`select fractie, kg_m3 from densitati`)).rows.map((r) => [r.fractie, Number(r.kg_m3)]));
+  assert.equal(d['Reziduale, amestec'], 350);
+  assert.equal(d['Reciclabile amestecate'], 150);
+  assert.equal(d['Resturi alimentare'], 350);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

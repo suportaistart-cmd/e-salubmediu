@@ -53,6 +53,9 @@ export async function actualizeazaPunct(firmaId: string, punctId: string, _: Sta
       cod_caen: String(form.get("cod_caen") ?? "").trim() || null,
       zile_functionare_an: Number(form.get("zile") || 365),
       sezonier: form.get("sezonier") === "on",
+      tomberon_reziduale_l: Number(form.get("tomberon_reziduale_l") || 240),
+      tomberon_reciclabile_l: Number(form.get("tomberon_reciclabile_l") || 240),
+      tomberon_bio_l: Number(form.get("tomberon_bio_l") || 240),
     })
     .eq("id", punctId);
   if (error) return { eroare: error.message };
