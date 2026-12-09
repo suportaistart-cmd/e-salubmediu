@@ -34,9 +34,12 @@ with s as (
   from uat where judet = 'Constanța' and denumire = 'Murfatlar'
   returning id
 )
-insert into tarife_categorii (sablon_uat_id, categorie, lei_m3, sursa)
-select s.id, v.categorie::categorie_tomberon, v.lei_m3, 'HAG 34, adresa ADI Dobrogea 3383/27.11.2026'
-from s, (values ('reciclabile', 310.52), ('reziduale', 269.00)) v (categorie, lei_m3);
+-- Densități: Regulamentul serviciului de salubrizare aprobat prin HCL (pct. 6.6) și proiectul HCL 2027
+-- (tabelele C1/C2): reciclabile 0,15 t/m³, reziduale 0,35 t/m³ (biodeșeuri tot 0,35 t/m³).
+insert into tarife_categorii (sablon_uat_id, categorie, lei_m3, densitate_kg_m3, sursa)
+select s.id, v.categorie::categorie_tomberon, v.lei_m3, v.densitate,
+       'HAG 34, adresa ADI Dobrogea 3383/27.11.2026; densitate: Regulament salubrizare HCL pct. 6.6, proiect HCL 2027 tab. C1/C2'
+from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350)) v (categorie, lei_m3, densitate);
 
 create or replace function public.calculeaza_estimare(p_punct uuid, p_an int)
 returns uuid language plpgsql security definer set search_path = '' as $$

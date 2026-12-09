@@ -265,14 +265,16 @@ test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după vol
   assert.equal(e.unitate, 'm3');
   assert.equal(Number(cat.reziduale.tarif_lei_m3), 269);
   assert.equal(Number(cat.reciclabile.tarif_lei_m3), 310.52);
-  // reziduale: 703 kg / 320 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 320 kg
+  // reziduale: 703 kg / 350 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 350 kg
   assert.equal(Number(cat.reziduale.kg), 703);
   assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
-  assert.equal(Number(cat.reziduale.kg_pe_tomberon), 76.8);
-  // reciclabile: 100 kg / 70 kg/m³; container 1100 l = 1,1 × 310,52 lei
+  assert.equal(Number(cat.reziduale.kg_pe_tomberon), 84);
+  assert.equal(Number(cat.reziduale.densitate_kg_m3), 350);
+  assert.equal(Number(cat.reciclabile.densitate_kg_m3), 150);
+  // reciclabile: 100 kg / 150 kg/m³; container 1100 l = 1,1 × 310,52 lei
   assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
-  const asteptat = Math.round(703 / 320 * 269 * 100) / 100 + Math.round(100 / 70 * 310.52 * 100) / 100;
+  const asteptat = Math.round(703 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100;
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
   // 2026 nu folosește tarifele din 2027
   await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2026)', [punct])), /regulile UAT/);
