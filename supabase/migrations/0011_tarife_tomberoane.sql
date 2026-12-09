@@ -24,6 +24,14 @@ alter table puncte_lucru
   add column tomberon_reziduale_l int not null default 240 check (tomberon_reziduale_l in (120, 240, 660, 1100)),
   add column tomberon_reciclabile_l int not null default 240 check (tomberon_reciclabile_l in (120, 240, 660, 1100));
 
+-- Densități implicite, pentru UAT-urile fără valoare locală (în HCL / caietul de sarcini):
+-- reziduale 0,35 t/m³ (Normele metodologice ANRSC, Ord. 640/2022 modif. prin Ord. 324/2025);
+-- reciclabile amestecate 0,06 t/m³ (valoare uzuală de calcul, estimare: normele trimit la caietul de sarcini local).
+update densitati set kg_m3 = 350, surse = 'Normele metodologice ANRSC (Ord. 640/2022, modif. Ord. 324/2025), referință fără determinări locale; ' || coalesce(surse, '')
+  where fractie = 'Reziduale, amestec';
+update densitati set kg_m3 = 60, surse = 'Estimare: valoare uzuală de calcul; normele ANRSC trimit la caietul de sarcini local; ' || coalesce(surse, '')
+  where fractie = 'Reciclabile amestecate';
+
 -- Murfatlar, noncasnici, doar zona urbană, HAG 34, din 01.01.2027.
 -- Tarifele se trec în declarația de impunere a tuturor firmelor (cerut de Cristi, 09.12.2026).
 -- Sursa: adresa ADI Dobrogea nr. 3383/27.11.2026 și macheta HAG 34. Tarife fără TVA.
@@ -130,7 +138,7 @@ begin
     v_cantitate := v_mc_total;
     select (c ->> 'densitate_kg_m3')::numeric into v_densitate from jsonb_array_elements(v_categorii) c
       where c ->> 'categorie' = 'reziduale';
-    v_densitate := coalesce(v_densitate, public.densitate_cod('20 03 01'), 320);
+    v_densitate := coalesce(v_densitate, public.densitate_cod('20 03 01'), 350);
   end if;
 
   -- Indicatorii care scad față de anul anterior trebuie să aibă dovada încărcată; altfel declarația se blochează.

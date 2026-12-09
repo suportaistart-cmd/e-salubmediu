@@ -19,7 +19,7 @@ export function FormSablon({ uaturi }: { uaturi: { id: string; denumire: string 
       <Camp eticheta="Unitate tarif"><select name="unitate_tarif" className={inputCls}><option value="tona">lei/tonă</option><option value="m3">lei/m³</option></select></Camp>
       <Camp eticheta="Tarif (lei)"><input name="tarif" required inputMode="decimal" className={inputCls} /></Camp>
       <Camp eticheta="Multiplicator fără contract"><input name="multiplicator" defaultValue="1" inputMode="decimal" className={inputCls} /></Camp>
-      <Camp eticheta="Densitate kg/m³" ajutor="Gol = tabelul de densități (reziduale 320)."><input name="densitate" inputMode="decimal" className={inputCls} /></Camp>
+      <Camp eticheta="Densitate kg/m³" ajutor="Gol = tabelul de densități (reziduale 350)."><input name="densitate" inputMode="decimal" className={inputCls} /></Camp>
       <Camp eticheta="Baza de taxare"><select name="baza_taxare" className={inputCls}><option value="total">total</option><option value="rezidual">rezidual</option></select></Camp>
       <Camp eticheta="Declarația"><select name="periodicitate" className={inputCls}><option value="anual">anuală</option><option value="lunar">lunară</option></select></Camp>
       <Camp eticheta="Termen declarație"><input name="termen" placeholder="ex. 31 martie" className={inputCls} /></Camp>

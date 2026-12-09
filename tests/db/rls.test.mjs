@@ -280,6 +280,12 @@ test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după vol
   await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2026)', [punct])), /regulile UAT/);
 });
 
+test('densitățile implicite fără valoare locală: reziduale 350, reciclabile amestecate 60 kg/m³', async () => {
+  const d = Object.fromEntries((await sql(`select fractie, kg_m3 from densitati`)).rows.map((r) => [r.fractie, Number(r.kg_m3)]));
+  assert.equal(d['Reziduale, amestec'], 350);
+  assert.equal(d['Reciclabile amestecate'], 60);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(
