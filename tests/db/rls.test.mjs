@@ -241,7 +241,7 @@ test('firma adaugă singură colectorul, fără validare; autorizația se verifi
   await assert.rejects(ca(A, (q) => q(`select adauga_colector($1, 'abc', 'X', null, null, '{}', null)`, [firmaA])));
 });
 
-test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după volum și densitate', async () => {
+test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după volum și densitate', async () => {
   const murfatlar = (await sql(`select id from uat where denumire = 'Murfatlar'`)).rows[0].id;
   const profil = (await sql(`select id from profiluri_activitate where cod = 'magazin'`)).rows[0].id;
   const ang = (await sql(`select id from indicatori where cod = 'angajat'`)).rows[0].id;
@@ -251,12 +251,14 @@ test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după vol
   // 10 angajați × 0,22 kg/zi × 365 = 803 kg
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2027, $3, 10)`,
     [firmaA, punct, ang]));
-  // 100 kg reciclabile predate documentat în 2027 (data e în viitor față de azi: se ocolesc trigerele doar în test)
+  // 100 kg reciclabile și 70 kg biodegradabile predate documentat în 2027 (data e în viitor față de azi: se ocolesc trigerele doar în test)
   const c = await db.connect();
   try {
     await c.query('begin'); await c.query(`set local session_replication_role = replica`);
     await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
       values ($1, $2, $3, '15 01 01', 100, '2027-03-10', 'aviz', 'M-1', 'reciclare')`, [firmaA, punct, colector]);
+    await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, '20 01 08', 70, '2027-03-10', 'aviz', 'M-2', 'rezidual')`, [firmaA, punct, colector]);
     await c.query('commit');
   } finally { c.release(); }
   const id = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2027) id', [punct])).rows[0].id);
@@ -265,8 +267,11 @@ test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după vol
   assert.equal(e.unitate, 'm3');
   assert.equal(Number(cat.reziduale.tarif_lei_m3), 269);
   assert.equal(Number(cat.reciclabile.tarif_lei_m3), 310.52);
-  // reziduale: 703 kg / 350 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 350 kg
-  assert.equal(Number(cat.reziduale.kg), 703);
+  // reziduale: 803 − 100 − 70 = 633 kg / 350 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 350 kg
+  assert.equal(Number(cat.reziduale.kg), 633);
+  assert.equal(Number(cat.biodegradabile.kg), 70);
+  assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 350);
   assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
   assert.equal(Number(cat.reziduale.kg_pe_tomberon), 84);
   assert.equal(Number(cat.reziduale.densitate_kg_m3), 350);
@@ -274,7 +279,7 @@ test('Murfatlar 2027: declarația pe categorii de tomberoane, cu preț după vol
   // reciclabile: 100 kg / 150 kg/m³; container 1100 l = 1,1 × 310,52 lei
   assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
-  const asteptat = Math.round(703 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100;
+  const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 350 * 269 * 100) / 100;
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
   // 2026 nu folosește tarifele din 2027
   await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2026)', [punct])), /regulile UAT/);

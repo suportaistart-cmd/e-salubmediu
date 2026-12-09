@@ -70,7 +70,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                     <Tabel cap={["Categorie tomberon", "kg", "Densitate", "m³", "Tomberon", "kg/tomberon", "Preț/tomberon", "Nr. tomberoane", "Tarif lei/m³", "Valoare"]}>
                       {det.categorii.map((c) => (
                         <tr key={c.categorie}>
-                          <td className="px-2 py-2">{c.categorie === "reciclabile" ? "Reciclabile" : "Reziduale (inclusiv bio)"}</td>
+                          <td className="px-2 py-2">{c.categorie === "reciclabile" ? "Reciclabile" : c.categorie === "biodegradabile" ? "Biodegradabile" : "Reziduale"}</td>
                           <td className="px-2 py-2 tabular-nums">{kg(c.kg)}</td>
                           <td className="px-2 py-2 tabular-nums">{c.densitate_kg_m3} kg/m³</td>
                           <td className="px-2 py-2 tabular-nums">{Number(c.mc).toLocaleString("ro-RO")}</td>

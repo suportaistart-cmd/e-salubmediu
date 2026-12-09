@@ -1,8 +1,8 @@
--- Tarife pe categorii de tomberoane (reciclabile / reziduale), în lei/m³, fiecare cu densitatea ei.
+-- Tarife pe categorii de tomberoane (reciclabile / reziduale / biodegradabile), în lei/m³, fiecare cu densitatea ei.
 -- Declarația de impunere arată, pe fiecare categorie: kg → m³ (densitate) → tomberoane, cu prețul unui
 -- tomberon = volumul lui × tarif. Platforma nu aplică reguli HCL; doar furnizează datele.
 
-create type categorie_tomberon as enum ('reciclabile', 'reziduale');
+create type categorie_tomberon as enum ('reciclabile', 'reziduale', 'biodegradabile');
 
 create table tarife_categorii (
   id uuid primary key default gen_random_uuid(),
@@ -22,7 +22,8 @@ create policy scriere_admin on tarife_categorii for all to authenticated
 -- Tomberonul folosit de punctul de lucru pe fiecare categorie (litri).
 alter table puncte_lucru
   add column tomberon_reziduale_l int not null default 240 check (tomberon_reziduale_l in (120, 240, 660, 1100)),
-  add column tomberon_reciclabile_l int not null default 240 check (tomberon_reciclabile_l in (120, 240, 660, 1100));
+  add column tomberon_reciclabile_l int not null default 240 check (tomberon_reciclabile_l in (120, 240, 660, 1100)),
+  add column tomberon_bio_l int not null default 240 check (tomberon_bio_l in (120, 240, 660, 1100));
 
 -- Densități implicite: valorile SMID confirmate de ADI Dobrogea conform Ord. ANRSC 640/2022
 -- (reciclabile 0,15 t/m³, reziduale 0,35 t/m³, biodeșeuri 0,35 t/m³).
@@ -43,12 +44,14 @@ with s as (
   from uat where judet = 'Constanța' and denumire = 'Murfatlar'
   returning id
 )
+-- Colectare separată pe 3 fracții (Murfatlar și Siminoc, SMID ADI Dobrogea); bio are tariful rezidualelor
+-- (HAG 34: „reziduale, inclusiv bio”).
 -- Densități: Regulamentul serviciului de salubrizare aprobat prin HCL (pct. 6.6) și proiectul HCL 2027
 -- (tabelele C1/C2): reciclabile 0,15 t/m³, reziduale 0,35 t/m³ (biodeșeuri tot 0,35 t/m³).
 insert into tarife_categorii (sablon_uat_id, categorie, lei_m3, densitate_kg_m3, sursa)
 select s.id, v.categorie::categorie_tomberon, v.lei_m3, v.densitate,
        'HAG 34, adresa ADI Dobrogea 3383/27.11.2026; densitate: Regulament salubrizare HCL pct. 6.6, proiect HCL 2027 tab. C1/C2'
-from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350)) v (categorie, lei_m3, densitate);
+from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350), ('biodegradabile', 269.00, 350)) v (categorie, lei_m3, densitate);
 
 create or replace function public.calculeaza_estimare(p_punct uuid, p_an int)
 returns uuid language plpgsql security definer set search_path = '' as $$
@@ -58,7 +61,7 @@ declare
   v_predat numeric; v_reciclat numeric; v_total numeric; v_rezidual numeric; v_taxabil_kg numeric;
   v_densitate numeric; v_cantitate numeric; v_suma numeric; v_are_contract boolean; v_mult numeric;
   v_fara_dovada text[]; v_stare public.stare_estimare := 'valida'; v_exclusi text[];
-  v_t record; v_categorii jsonb := '[]'; v_kg_cat numeric; v_dens_cat numeric; v_mc_cat numeric; v_vol_l int; v_mc_total numeric := 0;
+  v_t record; v_categorii jsonb := '[]'; v_kg_cat numeric; v_dens_cat numeric; v_mc_cat numeric; v_vol_l int; v_mc_total numeric := 0; v_bio numeric := 0; v_bio_reciclat numeric := 0;
 begin
   select * into v_p from public.puncte_lucru where id = p_punct;
   if not found or not public.gestioneaza(v_p.firma_id) then raise exception 'Fără acces la punctul de lucru.'; end if;
@@ -119,12 +122,21 @@ begin
   -- prețul unui tomberon = volumul lui × tarif, greutatea lui = volumul × densitate.
   if exists (select 1 from public.tarife_categorii tc where tc.sablon_uat_id = v_s.id) then
     v_suma := 0;
+    -- Biodegradabilele: predările documentate pe codurile bio (20 01 08, 20 02 01).
+    select coalesce(sum(cantitate_kg), 0), coalesce(sum(cantitate_kg) filter (where destinatie = 'reciclare'), 0)
+      into v_bio, v_bio_reciclat
+    from public.predari where punct_lucru_id = p_punct and sursa = 'document' and extract(year from data) = p_an
+      and cod_deseu in ('20 01 08', '20 02 01');
     for v_t in select tc.* from public.tarife_categorii tc where tc.sablon_uat_id = v_s.id order by tc.categorie loop
-      v_kg_cat := case when v_t.categorie = 'reciclabile' then v_reciclat else v_rezidual end;
+      v_kg_cat := case v_t.categorie when 'reciclabile' then greatest(v_reciclat - v_bio_reciclat, 0)
+                                     when 'biodegradabile' then v_bio
+                                     else greatest(v_total - greatest(v_reciclat - v_bio_reciclat, 0) - v_bio, 0) end;
       v_dens_cat := coalesce(v_t.densitate_kg_m3,
-                             public.densitate_cod(case when v_t.categorie = 'reciclabile' then '15 01 06' else '20 03 01' end));
+                             public.densitate_cod(case v_t.categorie when 'reciclabile' then '15 01 06'
+                                                                     when 'biodegradabile' then '20 01 08' else '20 03 01' end));
       v_mc_cat := v_kg_cat / v_dens_cat;
-      v_vol_l := case when v_t.categorie = 'reciclabile' then v_p.tomberon_reciclabile_l else v_p.tomberon_reziduale_l end;
+      v_vol_l := case v_t.categorie when 'reciclabile' then v_p.tomberon_reciclabile_l
+                                    when 'biodegradabile' then v_p.tomberon_bio_l else v_p.tomberon_reziduale_l end;
       v_mc_total := v_mc_total + v_mc_cat;
       v_categorii := v_categorii || jsonb_build_object(
         'categorie', v_t.categorie, 'kg', round(v_kg_cat, 2), 'densitate_kg_m3', v_dens_cat, 'mc', round(v_mc_cat, 4),

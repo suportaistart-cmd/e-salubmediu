@@ -41,7 +41,7 @@ export default async function DeclaratiePrint({ params }: { params: Promise<{ fi
           <thead><tr><th className={c}>Categorie tomberon</th><th className={c}>kg/an</th><th className={c}>Densitate kg/m³</th><th className={c}>m³/an</th><th className={c}>Tomberon</th><th className={c}>Preț/tomberon</th><th className={c}>Nr. tomberoane</th><th className={c}>Tarif lei/m³</th><th className={c}>Valoare</th></tr></thead>
           <tbody>
             {det.categorii.map((t) => (
-              <tr key={t.categorie}><td className={c}>{t.categorie === "reciclabile" ? "Reciclabile" : "Reziduale (inclusiv bio)"}</td><td className={c}>{kg(t.kg)}</td><td className={c}>{t.densitate_kg_m3}</td><td className={c}>{Number(t.mc).toLocaleString("ro-RO")}</td><td className={c}>{t.tomberon_litri} l ({kg(t.kg_pe_tomberon)})</td><td className={c}>{lei(t.pret_tomberon)}</td><td className={c}>{Number(t.nr_tomberoane).toLocaleString("ro-RO")}</td><td className={c}>{lei(t.tarif_lei_m3)}</td><td className={c}>{lei(t.suma)}</td></tr>
+              <tr key={t.categorie}><td className={c}>{t.categorie === "reciclabile" ? "Reciclabile" : t.categorie === "biodegradabile" ? "Biodegradabile" : "Reziduale"}</td><td className={c}>{kg(t.kg)}</td><td className={c}>{t.densitate_kg_m3}</td><td className={c}>{Number(t.mc).toLocaleString("ro-RO")}</td><td className={c}>{t.tomberon_litri} l ({kg(t.kg_pe_tomberon)})</td><td className={c}>{lei(t.pret_tomberon)}</td><td className={c}>{Number(t.nr_tomberoane).toLocaleString("ro-RO")}</td><td className={c}>{lei(t.tarif_lei_m3)}</td><td className={c}>{lei(t.suma)}</td></tr>
             ))}
           </tbody>
         </table>
