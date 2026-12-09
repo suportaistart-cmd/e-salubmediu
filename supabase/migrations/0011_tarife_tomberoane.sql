@@ -53,6 +53,22 @@ select s.id, v.categorie::categorie_tomberon, v.lei_m3, v.densitate,
        'HAG 34, adresa ADI Dobrogea 3383/27.11.2026; densitate: Regulament salubrizare HCL pct. 6.6, proiect HCL 2027 tab. C1/C2'
 from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350), ('biodegradabile', 269.00, 350)) v (categorie, lei_m3, densitate);
 
+-- Murfatlar 2026 (01.01–31.12.2026), noncasnici: tarif colectare × densitate, fără TVA.
+-- Tarife lei/t din Anexa 11 Tarife, contract colectare Zona 1 ADI Dobrogea (în vigoare): reciclabile 500,10,
+-- reziduale 336,14, biodeșeuri 307,91; densități din caietul de sarcini colectare Zona 1, p. 54:
+-- reziduale 350, biodeșeuri 450 kg/m³; reciclabile 150 kg/m³ (refăcut din tariful 75,02 = 500,10 × 0,15).
+with s as (
+  insert into sabloane_uat (uat_id, valabil_de_la, valabil_pana_la, unitate_tarif, tarif, se_aplica_firmelor_cu_contract, sursa, verificat)
+  select id, '2026-01-01', '2026-12-31', 'm3', 117.65, true,
+         'Tarife 2026 colectare × densitate, contract colectare Zona 1 ADI Dobrogea (Anexa 11, caiet de sarcini p. 54); noncasnici; fără TVA', true
+  from uat where judet = 'Constanța' and denumire = 'Murfatlar'
+  returning id
+)
+insert into tarife_categorii (sablon_uat_id, categorie, lei_m3, densitate_kg_m3, sursa)
+select s.id, v.categorie::categorie_tomberon, v.lei_m3, v.densitate,
+       'ADI Dobrogea Zona 1: Anexa 11 Tarife (lei/t) × densitate din caietul de sarcini colectare p. 54'
+from s, (values ('reciclabile', 75.02, 150), ('reziduale', 117.65, 350), ('biodegradabile', 138.56, 450)) v (categorie, lei_m3, densitate);
+
 create or replace function public.calculeaza_estimare(p_punct uuid, p_an int)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare

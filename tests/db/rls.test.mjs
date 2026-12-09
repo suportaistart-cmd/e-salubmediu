@@ -281,8 +281,17 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
   const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 350 * 269 * 100) / 100;
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
-  // 2026 nu folosește tarifele din 2027
-  await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2026)', [punct])), /regulile UAT/);
+  // 2026: tarifele și densitățile din 2026 (bio 450 kg/m³, 138,56 lei/m³)
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2026, $3, 10)`,
+    [firmaA, punct, ang]));
+  const id26 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2026) id', [punct])).rows[0].id);
+  const c26 = Object.fromEntries((await sql('select detaliu from estimari where id = $1', [id26])).rows[0].detaliu.categorii.map((c) => [c.categorie, c]));
+  assert.equal(Number(c26.reziduale.tarif_lei_m3), 117.65);
+  assert.equal(Number(c26.reciclabile.tarif_lei_m3), 75.02);
+  assert.equal(Number(c26.biodegradabile.tarif_lei_m3), 138.56);
+  assert.equal(Number(c26.biodegradabile.densitate_kg_m3), 450);
+  // 2025 nu are reguli pentru Murfatlar
+  await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2025)', [punct])), /regulile UAT/);
 });
 
 test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150, bio 350 kg/m³', async () => {
