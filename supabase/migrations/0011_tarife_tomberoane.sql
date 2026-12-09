@@ -26,12 +26,12 @@ alter table puncte_lucru
   add column tomberon_bio_l int not null default 240 check (tomberon_bio_l in (120, 240, 660, 1100));
 
 -- Densități implicite: valorile SMID confirmate de ADI Dobrogea conform Ord. ANRSC 640/2022
--- (reciclabile 0,15 t/m³, reziduale 0,35 t/m³, biodeșeuri 0,35 t/m³).
+-- (reciclabile 0,15 t/m³, reziduale 0,35 t/m³, biodeșeuri 0,45 t/m³; caiet de sarcini colectare Z1 p. 54).
 update densitati set kg_m3 = 350, surse = 'SMID ADI Dobrogea, Ord. ANRSC 640/2022; ' || coalesce(surse, '')
   where fractie = 'Reziduale, amestec';
 update densitati set kg_m3 = 150, surse = 'SMID ADI Dobrogea, Ord. ANRSC 640/2022; ' || coalesce(surse, '')
   where fractie = 'Reciclabile amestecate';
-update densitati set kg_m3 = 350, surse = 'SMID ADI Dobrogea (proiect HCL 2027), Ord. ANRSC 640/2022; ' || coalesce(surse, '')
+update densitati set kg_m3 = 450, surse = 'SMID ADI Dobrogea (caiet de sarcini colectare Z1 p. 54), Ord. ANRSC 640/2022; ' || coalesce(surse, '')
   where fractie = 'Resturi alimentare';
 
 -- Murfatlar, noncasnici, doar zona urbană, HAG 34, din 01.01.2027.
@@ -46,14 +46,14 @@ with s as (
 )
 -- Colectare separată pe 3 fracții (Murfatlar și Siminoc, SMID ADI Dobrogea); bio are tariful rezidualelor
 -- (HAG 34: „reziduale, inclusiv bio”).
--- Densități: Regulamentul serviciului de salubrizare aprobat prin HCL (pct. 6.6) și proiectul HCL 2027
--- (tabelele C1/C2): reciclabile 0,15 t/m³, reziduale 0,35 t/m³ (biodeșeuri tot 0,35 t/m³).
+-- Densități: cele raportate în SMID, ADI Dobrogea Zona 1 (caietul de sarcini colectare p. 54 și Anexa 11 Tarife):
+-- reciclabile 0,15 t/m³, reziduale 0,35 t/m³, biodeșeuri 0,45 t/m³.
 insert into tarife_categorii (sablon_uat_id, categorie, lei_m3, densitate_kg_m3, sursa)
 select s.id, v.categorie::categorie_tomberon, v.lei_m3, v.densitate,
-       'HAG 34, adresa ADI Dobrogea 3383/27.11.2026; densitate: Regulament salubrizare HCL pct. 6.6, proiect HCL 2027 tab. C1/C2'
-from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350), ('biodegradabile', 269.00, 350)) v (categorie, lei_m3, densitate);
+       'HAG 34, adresa ADI Dobrogea 3383/27.11.2026; densitate SMID: caiet de sarcini colectare ADI Z1 p. 54, Anexa 11 Tarife'
+from s, (values ('reciclabile', 310.52, 150), ('reziduale', 269.00, 350), ('biodegradabile', 269.00, 450)) v (categorie, lei_m3, densitate);
 
--- Murfatlar 2026 (01.01–31.12.2026), noncasnici: tarif colectare × densitate, fără TVA.
+-- Murfatlar 2026 (01.01–31.12.2026), pentru comparație, noncasnici: tarif colectare × densitate, fără TVA.
 -- Tarife lei/t din Anexa 11 Tarife, contract colectare Zona 1 ADI Dobrogea (în vigoare): reciclabile 500,10,
 -- reziduale 336,14, biodeșeuri 307,91; densități din caietul de sarcini colectare Zona 1, p. 54:
 -- reziduale 350, biodeșeuri 450 kg/m³; reciclabile 150 kg/m³ (refăcut din tariful 75,02 = 500,10 × 0,15).

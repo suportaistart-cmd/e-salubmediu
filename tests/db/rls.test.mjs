@@ -271,7 +271,7 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   assert.equal(Number(cat.reziduale.kg), 633);
   assert.equal(Number(cat.biodegradabile.kg), 70);
   assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
-  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 350);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
   assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
   assert.equal(Number(cat.reziduale.kg_pe_tomberon), 84);
   assert.equal(Number(cat.reziduale.densitate_kg_m3), 350);
@@ -279,7 +279,7 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   // reciclabile: 100 kg / 150 kg/m³; container 1100 l = 1,1 × 310,52 lei
   assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
-  const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 350 * 269 * 100) / 100;
+  const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 450 * 269 * 100) / 100;
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
   // 2026: tarifele și densitățile din 2026 (bio 450 kg/m³, 138,56 lei/m³)
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2026, $3, 10)`,
@@ -294,11 +294,11 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2025)', [punct])), /regulile UAT/);
 });
 
-test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150, bio 350 kg/m³', async () => {
+test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150, bio 450 kg/m³', async () => {
   const d = Object.fromEntries((await sql(`select fractie, kg_m3 from densitati`)).rows.map((r) => [r.fractie, Number(r.kg_m3)]));
   assert.equal(d['Reziduale, amestec'], 350);
   assert.equal(d['Reciclabile amestecate'], 150);
-  assert.equal(d['Resturi alimentare'], 350);
+  assert.equal(d['Resturi alimentare'], 450);
 });
 
 test('abonamentul expirat lasă doar citirea', async () => {
