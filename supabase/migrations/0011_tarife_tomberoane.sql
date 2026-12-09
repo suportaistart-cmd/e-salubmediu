@@ -24,13 +24,14 @@ alter table puncte_lucru
   add column tomberon_reziduale_l int not null default 240 check (tomberon_reziduale_l in (120, 240, 660, 1100)),
   add column tomberon_reciclabile_l int not null default 240 check (tomberon_reciclabile_l in (120, 240, 660, 1100));
 
--- Densități implicite, pentru UAT-urile fără valoare locală (în HCL / caietul de sarcini):
--- reziduale 0,35 t/m³ (Normele metodologice ANRSC, Ord. 640/2022 modif. prin Ord. 324/2025);
--- reciclabile amestecate 0,06 t/m³ (valoare uzuală de calcul, estimare: normele trimit la caietul de sarcini local).
-update densitati set kg_m3 = 350, surse = 'Normele metodologice ANRSC (Ord. 640/2022, modif. Ord. 324/2025), referință fără determinări locale; ' || coalesce(surse, '')
+-- Densități implicite: valorile SMID confirmate de ADI Dobrogea conform Ord. ANRSC 640/2022
+-- (reciclabile 0,15 t/m³, reziduale 0,35 t/m³, biodeșeuri 0,35 t/m³).
+update densitati set kg_m3 = 350, surse = 'SMID ADI Dobrogea, Ord. ANRSC 640/2022; ' || coalesce(surse, '')
   where fractie = 'Reziduale, amestec';
-update densitati set kg_m3 = 60, surse = 'Estimare: valoare uzuală de calcul; normele ANRSC trimit la caietul de sarcini local; ' || coalesce(surse, '')
+update densitati set kg_m3 = 150, surse = 'SMID ADI Dobrogea, Ord. ANRSC 640/2022; ' || coalesce(surse, '')
   where fractie = 'Reciclabile amestecate';
+update densitati set kg_m3 = 350, surse = 'SMID ADI Dobrogea (proiect HCL 2027), Ord. ANRSC 640/2022; ' || coalesce(surse, '')
+  where fractie = 'Resturi alimentare';
 
 -- Murfatlar, noncasnici, doar zona urbană, HAG 34, din 01.01.2027.
 -- Tarifele se trec în declarația de impunere a tuturor firmelor (cerut de Cristi, 09.12.2026).
