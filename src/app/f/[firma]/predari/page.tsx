@@ -12,14 +12,28 @@ export default async function Predari({ params, searchParams }: { params: Promis
   const inceput = `${luna}-01`;
   const d = new Date(inceput); d.setMonth(d.getMonth() + 1);
   const sfarsit = d.toISOString().slice(0, 10);
-  const [{ data: puncte }, { data: contracte }, { data: coduri }, { data: densitati }, { data: predari }] = await Promise.all([
+  // Predările obișnuite: ce s-a predat luna trecută (pe document) și nu s-a predat încă luna aceasta.
+  const lunaAceasta = new Date().toISOString().slice(0, 7);
+  const t = new Date(`${lunaAceasta}-01`); t.setMonth(t.getMonth() - 1);
+  const inceputTrecuta = t.toISOString().slice(0, 10);
+  const n = new Date(`${lunaAceasta}-01`); n.setMonth(n.getMonth() + 1);
+  const sfarsitAceasta = n.toISOString().slice(0, 10);
+  const [{ data: puncte }, { data: contracte }, { data: coduri }, { data: densitati }, { data: predari }, { data: recente }] = await Promise.all([
     sb.from("puncte_lucru").select("id, denumire, profiluri_activitate(coduri_deseuri_tipice)").eq("firma_id", firma).eq("activ", true),
     sb.from("contracte").select("id, tip, numar, coduri_deseuri, colectori(denumire), colectori_propusi(denumire)").eq("firma_id", firma),
     sb.from("coduri_deseuri").select("cod, denumire, periculos").order("cod"),
     sb.from("densitati").select("coduri, kg_m3"),
     sb.from("predari").select("id, data, cod_deseu, cantitate_kg, volum_litri, sursa, tip_document, numar_document, destinatie, avertisment, anexa3_numar, expeditie_numar, confirmat_la, puncte_lucru(denumire), colectori(denumire), colectori_propusi(denumire)")
       .eq("firma_id", firma).gte("data", inceput).lt("data", sfarsit).order("data", { ascending: false }),
+    sb.from("predari").select("data, punct_lucru_id, contract_id, cod_deseu, tip_document, mijloc_transport")
+      .eq("firma_id", firma).eq("sursa", "document").gte("data", inceputTrecuta).lt("data", sfarsitAceasta).order("data", { ascending: false }),
   ]);
+  type Rec = { data: string; punct_lucru_id: string; contract_id: string | null; cod_deseu: string; tip_document: string | null; mijloc_transport: string };
+  const cheie = (r: Rec) => `${r.punct_lucru_id}|${r.contract_id}|${r.cod_deseu}`;
+  const rec = (recente ?? []) as Rec[];
+  const deja = new Set(rec.filter((r) => r.data.slice(0, 7) === lunaAceasta).map(cheie));
+  const recurente = new Map<string, Rec>();
+  for (const r of rec) if (r.contract_id && r.data.slice(0, 7) !== lunaAceasta && !deja.has(cheie(r)) && !recurente.has(cheie(r))) recurente.set(cheie(r), r);
   const dens: Record<string, number> = {};
   for (const r of densitati ?? []) for (const c of r.coduri) dens[c] = Number(r.kg_m3);
   type Pct = { id: string; denumire: string; profiluri_activitate: { coduri_deseuri_tipice: string[] } | null };
@@ -39,7 +53,11 @@ export default async function Predari({ params, searchParams }: { params: Promis
               id: c.id, coduri: c.coduri_deseuri,
               eticheta: `${c.colectori?.denumire ?? c.colectori_propusi?.denumire} (${c.tip === "operator_uat" ? "operator UAT" : "contract separat"}, nr. ${c.numar})`,
             }))}
-            coduri={coduri ?? []} densitati={dens} />
+            coduri={coduri ?? []} densitati={dens}
+            recurente={[...recurente.values()].map((r) => ({
+              punct_lucru_id: r.punct_lucru_id, contract_id: r.contract_id!, cod_deseu: r.cod_deseu,
+              tip_document: r.tip_document ?? "aviz", mijloc_transport: r.mijloc_transport,
+            }))} />
         </Card>
         <Card titlu="Predările lunii" actiune={<form className="flex items-center gap-2 text-sm"><input type="month" name="luna" defaultValue={luna} className="rounded border border-stone-300 px-2 py-1" /><button className="underline">Arată</button></form>}>
           {(predari ?? []).length === 0 ? <p className="text-sm text-stone-600">Nicio predare în această lună.</p> : (
