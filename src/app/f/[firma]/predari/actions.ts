@@ -41,6 +41,7 @@ export async function adaugaPredare(firmaId: string, _: Stare, form: FormData): 
       data: String(form.get("data")),
       tip_document: tipDoc,
       numar_document: nrDoc,
+      mijloc_transport: String(form.get("mijloc_transport") || "AS"),
       document_id: documentId,
       introdus_de: user.id,
     }).select("avertisment, cantitate_kg").single();

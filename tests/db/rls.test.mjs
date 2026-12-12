@@ -92,7 +92,7 @@ after(async () => {
 
 test('o firmă nu vede datele altei firme', async () => {
   const tabele = ['firme', 'puncte_lucru', 'apartenente', 'predari', 'contracte', 'documente', 'declaratii', 'estimari',
-                  'valori_indicatori', 'persoane_firma', 'obligatii', 'decizii_impunere', 'plati', 'jurnal_modificari', 'ponderi_fractii'];
+                  'valori_indicatori', 'persoane_firma', 'obligatii', 'decizii_impunere', 'plati', 'jurnal_modificari', 'ponderi_fractii', 'stocare_deseuri', 'evidenta_anexa1'];
   for (const t of tabele) {
     const col = t === 'firme' ? 'id' : 'firma_id';
     const n = await ca(B, async (q) => (await q(`select count(*)::int n from ${t} where ${col} = $1`, [firmaA])).rows[0].n);
@@ -411,6 +411,36 @@ test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150,
   assert.equal(d['Reziduale, amestec'], 350);
   assert.equal(d['Reciclabile amestecate'], 150);
   assert.equal(d['Resturi alimentare'], 450);
+});
+
+test('evidența Anexa 1 (art. 48 OUG 92/2021): transport, destinație, operator, stocare; izolată pe firmă', async () => {
+  await ca(A, (q) => q(
+    `insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, mijloc_transport)
+     values ($1, $2, $3, '15 01 01', 30, '2026-02-10', 'aviz', 'AV-A1', 'AN')`, [firmaA, punctA, colector]));
+  await ca(A, (q) => q(
+    `insert into stocare_deseuri (firma_id, punct_lucru_id, cod_deseu, tip_stocare) values ($1, $2, '15 01 01', 'S')`, [firmaA, punctA]));
+  const r = await ca(A, async (q) => (await q(
+    `select * from evidenta_anexa1 where punct_lucru_id = $1 and luna = '2026-02-01' and cod_deseu = '15 01 01'`, [punctA])).rows[0]);
+  assert.equal(Number(r.generat_kg), 30);
+  assert.equal(Number(r.valorificat_kg), 30);
+  assert.equal(Number(r.stoc_kg), 0);
+  assert.equal(r.operatii_valorificare, 'R13');
+  assert.equal(r.operatori_valorificare, 'Operator Test');
+  assert.equal(r.mijloace_transport, 'AN');
+  assert.equal(r.destinatii, 'Vr');
+  assert.equal(r.tip_stocare, 'S');
+  // cod invalid de transport sau stocare refuzat; altă firmă nu scrie stocarea firmei A
+  await assert.rejects(ca(A, (q) => q(`update predari set mijloc_transport = 'XX' where numar_document = 'AV-A1'`)));
+  await assert.rejects(ca(B, (q) => q(
+    `insert into stocare_deseuri (firma_id, punct_lucru_id, cod_deseu) values ($1, $2, '20 03 01')`, [firmaA, punctA])));
+  await assert.rejects(ca(B, (q) => q(
+    `insert into stocare_deseuri (firma_id, punct_lucru_id, cod_deseu) values ($1, $2, '20 03 01')`, [firmaB, punctA])));
+  for (const t of ['stocare_deseuri', 'evidenta_anexa1', 'predari_efective']) {
+    const n = await ca(B, async (q) => (await q(`select count(*)::int n from ${t} where firma_id = $1`, [firmaA])).rows[0].n);
+    assert.equal(n, 0, `firma B vede ${t} din firma A`);
+  }
+  const dest = (await sql(`select cod_destinatie('R1', 'reciclare') a, cod_destinatie('D10', 'rezidual') b, cod_destinatie(null, 'rezidual') c`)).rows[0];
+  assert.deepEqual(dest, { a: 'Ve', b: 'I', c: 'DO' });
 });
 
 test('abonamentul expirat lasă doar citirea', async () => {

@@ -77,6 +77,12 @@ export function FormPredare(p: {
         </select>
       </Camp>
       <Camp eticheta="Număr document"><input name="numar_document" required className={inputCls} /></Camp>
+      <Camp eticheta="Mijlocul de transport" ajutor="HG 856/2002, Anexa 1. De regulă colectorul vine cu autospeciala.">
+        <select name="mijloc_transport" defaultValue="AS" className={inputCls}>
+          <option value="AS">AS – autospecială</option><option value="AN">AN – auto nespecial</option>
+          <option value="H">H – transport hidraulic</option><option value="CF">CF – cale ferată</option><option value="A">A – altele</option>
+        </select>
+      </Camp>
       <Camp eticheta="Poza documentului" ajutor="Fotografiază avizul sau bonul cu telefonul.">
         <input name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
       </Camp>
