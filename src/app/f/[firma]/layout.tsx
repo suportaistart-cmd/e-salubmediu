@@ -13,10 +13,12 @@ export default async function LayoutFirma({ children, params }: { children: Reac
           ["/declaratie", "Declarația de impunere"],
           ["/puncte", "Puncte de lucru"],
           ["/contracte", "Contracte și colectori"],
+          ["/obligatii", "Alte obligații"],
           ["/dosar", "Dosar de control"],
           ["/membri", "Utilizatori"],
         ]
       : []),
+    ["/ghid", "Ghid"],
   ];
   const expirat = firma.stare_abonament === "expirat" || firma.stare_abonament === "inchis" || firma.abonament_pana_la < new Date().toISOString().slice(0, 10);
   return (

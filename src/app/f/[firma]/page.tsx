@@ -2,8 +2,7 @@ import Link from "next/link";
 import { anCurent, contextFirma } from "@/lib/firma";
 import { data as fData, dupaZile, lei, luna as fLuna } from "@/lib/format";
 import { Card, Titlu } from "@/components/ui";
-
-type Sarcina = { text: string; detaliu?: string; link: string; urgent?: boolean };
+import { sarciniModule, type Sarcina } from "@/lib/sarcini-module";
 
 export default async function CeAmDeFacut({ params }: { params: Promise<{ firma: string }> }) {
   const { firma } = await params;
@@ -66,6 +65,8 @@ export default async function CeAmDeFacut({ params }: { params: Promise<{ firma:
   for (const o of obligatii ?? [])
     if (o.termen <= dupaZile(60))
       s.push({ text: `${o.denumire} (${o.institutie})`, detaliu: `Termen: ${fData(o.termen)}`, link: `/f/${firma}/evidenta`, urgent: o.termen <= peste30 });
+
+  if (gestioneaza) s.push(...(await sarciniModule(sb, firma)));
 
   s.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
 
