@@ -70,5 +70,27 @@ export async function sarciniModule(sb: Sb, firmaId: string): Promise<Sarcina[]>
     else if (!(pers ?? []).some((p) => p.certificat_document_id && (!p.certificat_valabil_pana || p.certificat_valabil_pana >= azi)))
       s.push({ text: "Încarcă certificatul de instruire al persoanei responsabile cu deșeurile", detaliu: "OUG 92/2021, art. 23 alin. (5)", link: `${baza}/autorizatie` });
   }
+  if (active.has("medicale")) {
+    const [{ data: doc }, { data: contr }, { data: stoc }] = await Promise.all([
+      sb.from("documente_anuale").select("tip, an, depus_la").eq("firma_id", firmaId).in("tip", ["plan_medicale", "certificat_coordonator", "instruire_medicale"]).order("depus_la", { ascending: false }),
+      sb.from("contracte").select("coduri_deseuri, valabil_pana_la").eq("firma_id", firmaId),
+      sb.from("medicale_stocare").select("data, zile").eq("firma_id", firmaId).gt("zile", 7).gte("data", dupaZile(-90)),
+    ]);
+    const ultim = (tip: string) => (doc ?? []).find((d) => d.tip === tip)?.depus_la as string | undefined;
+    const plus = (d: string, luni: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCMonth(x.getUTCMonth() + luni); return x.toISOString().slice(0, 10); };
+    const m = `${baza}/medicale`;
+    if (!ultim("plan_medicale")) s.push({ text: "Încarcă planul propriu de gestionare a deșeurilor medicale", detaliu: "Ord. MS 1226/2012, art. 2 alin. (4)", link: m });
+    const cert = ultim("certificat_coordonator");
+    if (!cert || plus(cert, 36) <= peste30)
+      s.push({ text: cert ? `Certificarea coordonatorului pentru deșeurile medicale expiră la ${fData(plus(cert, 36))}` : "Încarcă certificatul INSP al coordonatorului pentru deșeurile medicale", detaliu: "Ord. MS 1226/2012, art. 58 lit. a): o dată la 3 ani", link: m, urgent: !!cert && plus(cert, 36) < azi });
+    const instr = ultim("instruire_medicale");
+    if (!instr || plus(instr, 12) <= peste30)
+      s.push({ text: instr ? `Instruirea personalului privind deșeurile medicale: următoarea până la ${fData(plus(instr, 12))}` : "Încarcă dovada instruirii personalului privind deșeurile medicale", detaliu: "Ord. MS 1226/2012, art. 55 alin. (2): cel mult 12 luni", link: m, urgent: !!instr && plus(instr, 12) < azi });
+    if (!(contr ?? []).some((c) => (c.coduri_deseuri as string[]).some((k) => k.startsWith("18")) && (!c.valabil_pana_la || c.valabil_pana_la >= azi)))
+      s.push({ text: "Adaugă contractul cu operatorul autorizat pentru deșeurile medicale (coduri 18)", detaliu: "Ord. MS 1226/2012, art. 38", link: `/f/${firmaId}/contracte`, urgent: true });
+    if (!are("raport_medicale", an - 1)) s.push({ text: `Raportul anual privind gestiunea deșeurilor medicale pe ${an - 1}`, detaliu: "Ord. MS 1226/2012, art. 52 alin. (2)", link: m });
+    for (const r of stoc ?? [])
+      s.push({ text: `Deșeuri infecțioase stocate ${r.zile} zile până la predarea din ${fData(r.data)}`, detaliu: "Limita: 48 de ore, cel mult 7 zile sub 4°C (art. 34)", link: m, urgent: true });
+  }
   return s;
 }

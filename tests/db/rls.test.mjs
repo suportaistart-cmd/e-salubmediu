@@ -517,6 +517,23 @@ test('module activabile: DDD implicit, periculoase, dovezi anuale; verificări a
   assert.ok(inst.includes('ANMAP') && !inst.includes('ANPM'));
 });
 
+test('deșeuri medicale: coduri 18, stocarea infecțioaselor din intervalul dintre predări, dovezi; izolat pe firmă', async () => {
+  await ca(A, (q) => q(`insert into module_firma (firma_id, modul, activ) values ($1, 'medicale', true)`, [firmaA]));
+  const n = (await sql(`select count(*)::int n from coduri_deseuri where cod like '18 02%'`)).rows[0].n;
+  assert.ok(n >= 7);
+  for (const [d, nr] of [['2026-05-01', 'M-1'], ['2026-05-03', 'M-2'], ['2026-05-12', 'M-3']])
+    await ca(A, (q) => q(
+      `insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+       values ($1, $2, $3, '18 01 03', 5, $4, 'formular', $5)`, [firmaA, punctA, colector, d, nr]));
+  const z = await ca(A, async (q) => (await q(`select zile from medicale_stocare where punct_lucru_id = $1 order by data`, [punctA])).rows.map((r) => r.zile));
+  assert.deepEqual(z, [2, 9]);
+  const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'plan_medicale', 'x/plm', 'h-plm', $2) returning id`, [firmaA, A])).rows[0].id;
+  await ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'plan_medicale', 2026, '2026-01-10', $2)`, [firmaA, doc]));
+  await assert.rejects(ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'alt_tip', 2026, '2026-01-10', $2)`, [firmaA, doc])));
+  const v = await ca(B, async (q) => (await q(`select count(*)::int n from medicale_stocare where firma_id = $1`, [firmaA])).rows[0].n);
+  assert.equal(v, 0);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

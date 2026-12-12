@@ -28,7 +28,8 @@ export default async function Ghid({ params }: { params: Promise<{ firma: string
         </p>
         <p>
           Unele obligații depind de activitate. Cine generează <L firma={firma} f="periculoase">deșeuri periculoase</L> are nevoie de caracterizarea lor și
-          de formularele de transport; cine generează <L firma={firma} f="uleiuri">uleiuri uzate</L> le raportează anual la APM. Restaurantele, cantinele
+          de formularele de transport; cine generează <L firma={firma} f="uleiuri">uleiuri uzate</L> le raportează anual la APM. Cabinetele medicale și stomatologice au reguli proprii pentru{" "}
+          <L firma={firma} f="medicale">deșeurile medicale</L>; cabinetele veterinare urmează regulile generale și pe cele pentru deșeuri periculoase. Restaurantele, cantinele
           și magazinele alimentare raportează măsurile împotriva <L firma={firma} f="risipa">risipei alimentare</L>. Activitățile cu{" "}
           <L firma={firma} f="autorizatie">autorizație de mediu</L> cer viza anuală și o <L firma={firma} f="persoana">persoană desemnată pentru deșeuri</L>, instruită.
         </p>

@@ -185,6 +185,24 @@ export const FISE: Record<string, Fisa> = {
     sursa: "https://www.rubinian.com/oug-92-2021-privind-regimul-deseurilor",
     platforma: { cale: "/obligatii/autorizatie", text: "Autorizația de mediu (persoana și certificatul)" },
   },
+  medicale: {
+    titlu: "Deșeurile medicale și veterinare",
+    ce: [
+      "Planul propriu de gestionare a deșeurilor medicale, după conținutul-cadru din anexa 4.",
+      "Un coordonator, cadru medical certificat de INSP o dată la 3 ani.",
+      "Instruirea personalului la angajare și apoi la cel mult 12 luni.",
+      "Deșeurile infecțioase se stochează cel mult 48 de ore, sau cel mult 7 zile sub 4°C.",
+      "Predarea și transportul se fac pe bază de contract cu operatori autorizați, cu formularele din HG 1061/2008.",
+      "Evidența lunară pe categorii și un raport anual privind gestiunea deșeurilor.",
+    ],
+    cine: "Unitățile sanitare cu sau fără paturi: cabinete medicale și stomatologice, laboratoare, cabinete de înfrumusețare corporală. Cabinetele veterinare: regulile generale pentru deșeuri și cele pentru deșeuri periculoase; o normă veterinară specifică nu a fost găsită.",
+    temei: "Normele tehnice aprobate prin Ord. MS 1226/2012: art. 2 alin. (4), art. 34, art. 38, art. 51–52, art. 55, art. 58 lit. a).",
+    termen: "Stocare: 48 de ore (7 zile sub 4°C). Instruire: 12 luni. Certificare: 3 ani. Raportul anual: termenul nu e în text.",
+    unde: "Coordonarea și controlul: DSP Constanța; predarea: operatorul autorizat cu care e contractul.",
+    verificat: "verificat",
+    sursa: "https://www.spitalul-municipal-timisoara.ro/storage/media/Tematica%20si%20bibliografie/202511051720-4-1%20NORME%20TEHNICE%20LA%20ORDINUL%201226%20DIN%202012-05-11-2025.pdf",
+    platforma: { cale: "/obligatii/medicale", text: "Deșeuri medicale și veterinare" },
+  },
   afm: {
     titlu: "Fondul pentru mediu (AFM)",
     ce: [
