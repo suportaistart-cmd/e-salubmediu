@@ -381,6 +381,22 @@ test('Declarație de impunere rectificativă: diferențe pe fracții, dovezi, co
   assert.ok(Number(reg.reziduale_kg) > 0 && Number(reg.biodegradabile_kg) > 0);
   assert.ok(Math.abs(Number(reg.total_kg) - (Number(reg.reziduale_kg) + Number(reg.reciclabile_kg) + Number(reg.biodegradabile_kg))) < 0.01);
   assert.equal((await ca(B, async (q) => (await q('select count(*)::int n from registru_anual where punct_lucru_id = $1', [punct])).rows[0].n)), 0);
+  // contract separat cu alt operator pentru un cod: predările lui intră în registru, pe contract și cod
+  const ct = await ca(A, async (q) => (await q(`insert into contracte (firma_id, punct_lucru_id, colector_id, tip, coduri_deseuri, numar, data)
+    values ($1, $2, $3, 'colector_separat', '{15 01 02}', 'CS-PL', '2026-12-01') returning id`, [firmaA, punct, colector])).rows[0].id);
+  const cx = await db.connect();
+  try {
+    await cx.query('begin'); await cx.query('set local session_replication_role = replica');
+    await cx.query(`insert into predari (firma_id, punct_lucru_id, colector_id, contract_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, $4, '15 01 02', 40, '2027-05-10', 'aviz', 'PL-1', 'reciclare')`, [firmaA, punct, colector, ct]);
+    await cx.query('commit');
+  } finally { cx.release(); }
+  const rc = (await sql(`select * from registru_contracte where punct_lucru_id = $1 and an = 2027 and contract_id = $2`, [punct, ct])).rows;
+  assert.deepEqual(rc.map((x) => [x.numar, x.cod_deseu, Number(x.cantitate_kg)]), [['CS-PL', '15 01 02', 40]]);
+  const reg2 = (await sql('select * from registru_anual where punct_lucru_id = $1 and an = 2027', [punct])).rows[0];
+  assert.equal(Number(reg2.contracte_separate_kg), 40);
+  assert.ok(Math.abs(Number(reg2.uat_kg) + 40 - Number(reg2.total_kg)) < 0.01);
+  assert.equal((await ca(B, async (q) => (await q('select count(*)::int n from registru_contracte where punct_lucru_id = $1', [punct])).rows[0].n)), 0);
   // pe plus în 2028: ponderea punctului vine din declarația confirmată
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2028, $3, 12)`, [firmaA, punct, ang]));
   const e28 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2028) id', [punct])).rows[0].id);

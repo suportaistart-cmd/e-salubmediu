@@ -15,11 +15,12 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
   const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma).order("creat_la");
   const punct = sp.punct ?? puncte?.[0]?.id;
   if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
-  const [randuri, { data: inchise }, { data: coduri }, { data: reg }] = await Promise.all([
+  const [randuri, { data: inchise }, { data: coduri }, { data: reg }, { data: contracteSep }] = await Promise.all([
     evidentaAn(sb, firma, punct, an),
     sb.from("luni_inchise").select("luna").eq("punct_lucru_id", punct).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
     sb.from("coduri_deseuri").select("cod, denumire"),
     sb.from("registru_anual").select("*").eq("punct_lucru_id", punct).eq("an", an).maybeSingle(),
+    sb.from("registru_contracte").select("*").eq("punct_lucru_id", punct).eq("an", an).order("numar"),
   ]);
   const den = new Map((coduri ?? []).map((c) => [c.cod, c.denumire]));
   const inch = new Set((inchise ?? []).map((l) => l.luna));
@@ -67,10 +68,21 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               <div className="flex justify-between"><dt>Reciclabile</dt><dd className="tabular-nums">{kg(reg.reciclabile_kg)}</dd></div>
               <div className="flex justify-between"><dt>Biodegradabile</dt><dd className="tabular-nums">{kg(reg.biodegradabile_kg)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Total produs</dt><dd className="tabular-nums">{kg(reg.total_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Prin salubrizarea UAT (declarația de impunere)</dt><dd className="tabular-nums">{kg(reg.uat_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Prin contracte separate</dt><dd className="tabular-nums">{kg(reg.contracte_separate_kg)}</dd></div>
               <div className="flex justify-between"><dt>Datorat pentru salubrizare</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Plătit (cu dovadă)</dt><dd className="tabular-nums">{lei(reg.platit)}</dd></div>
               {Number(reg.rest_de_plata) > 0 && <div className="flex justify-between text-amber-800"><dt>Rest de plată</dt><dd className="tabular-nums">{lei(reg.rest_de_plata)}</dd></div>}
             </dl>
+            {(contracteSep ?? []).length > 0 && (
+              <ul className="mt-3 space-y-1 text-sm">
+                {(contracteSep ?? []).map((c) => (
+                  <li key={`${c.contract_id}-${c.cod_deseu}`}>
+                    Operator {c.operator}, contract nr. {c.numar} din {fData(c.data)}, cod <span className="font-mono">{c.cod_deseu}</span>: {kg(c.cantitate_kg)}
+                  </li>
+                ))}
+              </ul>
+            )}
             {reg.declaratie_id && (
               <p className="mt-2 text-xs text-stone-500">
                 În vigoare: {reg.tip === "initiala" ? `declarația de impunere anuală ${an}` : `declarația de impunere rectificativă nr. ${reg.versiune - 1}/${an}`}, nr. {reg.numar_inregistrare} din {fData(reg.depusa_la)}.

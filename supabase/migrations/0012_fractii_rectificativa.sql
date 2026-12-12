@@ -544,11 +544,30 @@ begin
 end $$;
 create trigger confirmare after insert or update on plati for each row execute function public.trg_plati_confirmare();
 
--- ---------------------------------------------------------------------------
+
+-- Contractele separate (alt operator, pe coduri) în registrul pe an: ce s-a predat efectiv, pe contract și cod.
+create or replace view registru_contracte with (security_invoker = true) as
+select ct.firma_id, pl.id punct_lucru_id, a.an, ct.id contract_id, ct.numar, ct.data,
+       coalesce(c.denumire, cp.denumire) operator, coalesce(c.cui, cp.cui) operator_cui, cod.cod cod_deseu,
+       coalesce((select sum(pr.cantitate_kg) from predari pr
+                 where pr.contract_id = ct.id and pr.punct_lucru_id = pl.id and pr.cod_deseu = cod.cod
+                   and pr.sursa = 'document' and extract(year from pr.data) = a.an), 0) cantitate_kg
+from contracte ct
+join puncte_lucru pl on pl.firma_id = ct.firma_id and (ct.punct_lucru_id is null or ct.punct_lucru_id = pl.id)
+cross join lateral generate_series(extract(year from ct.data)::int,
+                                   extract(year from coalesce(ct.valabil_pana_la, (current_date + interval '1 year')::date))::int) a (an)
+cross join lateral unnest(ct.coduri_deseuri) cod (cod)
+left join colectori c on c.id = ct.colector_id
+left join colectori_propusi cp on cp.id = ct.colector_propus_id
+where ct.tip = 'colector_separat';
+grant select on registru_contracte to authenticated;
+
 -- Registrul deșeurilor pe an: certifică cât deșeu a produs punctul de lucru (pe fracții) și cât a plătit
 -- pentru salubrizare (plățile cu dovadă ale declarației anuale și ale rectificativelor din acel an).
--- ---------------------------------------------------------------------------
+-- Totalul din ambele surse (UAT prin declarația de impunere + contractele separate).
 create or replace view registru_anual with (security_invoker = true) as
+select r.*, coalesce(k.kg, 0) contracte_separate_kg, r.total_kg - coalesce(k.kg, 0) uat_kg
+from (
 with ev as (
   select e.firma_id, e.punct_lucru_id, extract(year from e.luna)::int an,
          sum(e.total_kg) filter (where e.cod_deseu = '20 03 01') reziduale_kg,
@@ -576,6 +595,8 @@ select coalesce(ev.firma_id, dec.firma_id) firma_id, coalesce(ev.punct_lucru_id,
        coalesce(dec.suma, 0) datorat, coalesce(pl.platit, 0) platit, coalesce(dec.suma, 0) - coalesce(pl.platit, 0) rest_de_plata
 from ev
 full join dec on dec.punct_lucru_id = ev.punct_lucru_id and dec.an = ev.an
-left join pl on pl.punct_lucru_id = coalesce(ev.punct_lucru_id, dec.punct_lucru_id) and pl.an = coalesce(ev.an, dec.an);
-
+left join pl on pl.punct_lucru_id = coalesce(ev.punct_lucru_id, dec.punct_lucru_id) and pl.an = coalesce(ev.an, dec.an)
+) r
+left join (select punct_lucru_id, an, sum(cantitate_kg) kg from registru_contracte group by 1, 2) k
+  on k.punct_lucru_id = r.punct_lucru_id and k.an = r.an;
 grant select on registru_anual to authenticated;
