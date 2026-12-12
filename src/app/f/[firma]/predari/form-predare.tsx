@@ -1,26 +1,10 @@
 "use client";
-import { useActionState, useRef, useState, useEffect, useTransition } from "react";
-import { adaugaPredare, citesteDocumentPredare, type RezultatCitire } from "./actions";
+import { useActionState, useRef, useState, useEffect } from "react";
+import { adaugaPredare } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
 type Cod = { cod: string; denumire: string; periculos: boolean };
 type Recurenta = { punct_lucru_id: string; contract_id: string; cod_deseu: string; tip_document: string; mijloc_transport: string };
-
-// Poza se micșorează doar pentru citire (mai rapid, mai ieftin); la salvare se păstrează originalul.
-async function pentruCitire(f: File): Promise<File> {
-  if (!f.type.startsWith("image/")) return f;
-  try {
-    const img = await createImageBitmap(f);
-    const k = Math.min(1, 2000 / Math.max(img.width, img.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
-    return blob ? new File([blob], "document.jpg", { type: "image/jpeg" }) : f;
-  } catch {
-    return f;
-  }
-}
 
 export function FormPredare(p: {
   firmaId: string;
@@ -41,41 +25,21 @@ export function FormPredare(p: {
   const [tipDoc, setTipDoc] = useState("aviz");
   const [nrDoc, setNrDoc] = useState("");
   const [mijloc, setMijloc] = useState("AS");
-  const [citire, setCitire] = useState<RezultatCitire | null>(null);
-  const [citesc, startCitire] = useTransition();
   const [stare, actiune, inLucru] = useActionState(async (prev: Awaited<ReturnType<typeof adaugaPredare>>, fd: FormData) => {
     const r = await adaugaPredare(p.firmaId, prev, fd);
-    if (r.ok) { setCantitate(""); setData(""); setNrDoc(""); setCitire(null); }
+    if (r.ok) { setCantitate(""); setData(""); setNrDoc(""); }
     return r;
   }, {});
   const form = useRef<HTMLFormElement>(null);
   const poza = useRef<HTMLInputElement>(null);
   useEffect(() => { if (stare.ok) form.current?.reset(); }, [stare]);
 
-  function citeste(f: File | undefined) {
-    setCitire(null);
-    if (!f) return;
-    startCitire(async () => {
-      const fd = new FormData();
-      fd.set("document", await pentruCitire(f));
-      const r = await citesteDocumentPredare(p.firmaId, fd);
-      const c = r.campuri ?? {};
-      if (c.contract_id) setContract(c.contract_id);
-      if (c.cod_deseu) setCod(c.cod_deseu);
-      if (c.cantitate_kg != null) { setMod("kg"); setCantitate(String(c.cantitate_kg)); }
-      if (c.data) setData(c.data);
-      if (c.tip_document) setTipDoc(c.tip_document);
-      if (c.numar_document) setNrDoc(c.numar_document);
-      setCitire(r);
-    });
-  }
-
   function folosesteRecurenta(r: Recurenta) {
     setPunct(r.punct_lucru_id); setContract(r.contract_id); setCod(r.cod_deseu);
     setTipDoc(r.tip_document); setMijloc(r.mijloc_transport); setMod("kg");
-    setCantitate(""); setData(""); setNrDoc(""); setCitire(null);
+    setCantitate(""); setData(""); setNrDoc("");
     if (poza.current) poza.current.value = "";
-    poza.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    form.current?.querySelector<HTMLInputElement>("input[name=cantitate_kg]")?.focus();
   }
   const eticheta = (id: string) => p.contracte.find((c) => c.id === id)?.eticheta.split(" (")[0] ?? "";
   const punctNume = (id: string) => p.puncte.find((x) => x.id === id)?.denumire ?? "";
@@ -104,25 +68,9 @@ export function FormPredare(p: {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-stone-500">Se completează colectorul și codul. Cantitatea, data și numărul vin din poza documentului.</p>
+          <p className="mt-2 text-xs text-stone-500">Se completează colectorul și codul. Tu pui cantitatea, data, numărul documentului și poza lui.</p>
         </div>
       )}
-      <div className="md:col-span-3">
-        <Camp eticheta="Poza documentului" ajutor="Fotografiază avizul, bonul sau factura. Platforma citește codul, cantitatea, data, numărul și colectorul; tu doar verifici.">
-          <input ref={poza} name="document" type="file" accept="image/*,application/pdf" capture="environment" onChange={(e) => citeste(e.target.files?.[0])} className="block w-full text-sm" />
-        </Camp>
-        {citesc && <p className="mt-2 text-sm text-stone-600">Citesc documentul…</p>}
-        {citire?.eroare && <div className="mt-2"><Mesaj tip="atentie">{citire.eroare}</Mesaj></div>}
-        {citire && !citire.eroare && (
-          <div className="mt-2 space-y-2">
-            <Mesaj tip="ok">
-              Am completat câmpurile din document. Verifică-le și apasă „Salvează predarea”.
-              {citire.necitite && citire.necitite.length > 0 && ` Nu am putut citi: ${citire.necitite.join(", ")}.`}
-            </Mesaj>
-            {citire.atentie?.map((a) => <Mesaj key={a} tip="atentie">{a}</Mesaj>)}
-          </div>
-        )}
-      </div>
       <Camp eticheta="Punct de lucru">
         <select name="punct_lucru_id" value={punct} onChange={(e) => setPunct(e.target.value)} className={inputCls}>
           {p.puncte.map((x) => <option key={x.id} value={x.id}>{x.denumire}</option>)}
@@ -170,6 +118,9 @@ export function FormPredare(p: {
           <option value="AS">AS – autospecială</option><option value="AN">AN – auto nespecial</option>
           <option value="H">H – transport hidraulic</option><option value="CF">CF – cale ferată</option><option value="A">A – altele</option>
         </select>
+      </Camp>
+      <Camp eticheta="Poza documentului" ajutor="Fotografiază avizul sau bonul cu telefonul.">
+        <input ref={poza} name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
       </Camp>
       <div className="space-y-3 md:col-span-3">
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
