@@ -1,6 +1,6 @@
 "use client";
-import { useActionState, useRef, useState, useEffect } from "react";
-import { adaugaPredare } from "./actions";
+import { useActionState, useRef, useState, useEffect, useTransition } from "react";
+import { adaugaPredare, citesteDocumentPredare, type RezultatCitire } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
 type Cod = { cod: string; denumire: string; periculos: boolean };
@@ -13,6 +13,7 @@ export function FormPredare(p: {
   coduri: Cod[];
   densitati: Record<string, number>;
   recurente: Recurenta[];
+  citireAI: boolean;
 }) {
   const [punct, setPunct] = useState(p.puncte[0]?.id ?? "");
   const [contract, setContract] = useState(p.contracte[0]?.id ?? "");
@@ -25,19 +26,47 @@ export function FormPredare(p: {
   const [tipDoc, setTipDoc] = useState("aviz");
   const [nrDoc, setNrDoc] = useState("");
   const [mijloc, setMijloc] = useState("AS");
+  const [citire, setCitire] = useState<RezultatCitire | null>(null);
+  const [citesc, startCitire] = useTransition();
   const [stare, actiune, inLucru] = useActionState(async (prev: Awaited<ReturnType<typeof adaugaPredare>>, fd: FormData) => {
     const r = await adaugaPredare(p.firmaId, prev, fd);
-    if (r.ok) { setCantitate(""); setData(""); setNrDoc(""); }
+    if (r.ok) { setCantitate(""); setData(""); setNrDoc(""); setCitire(null); }
     return r;
   }, {});
   const form = useRef<HTMLFormElement>(null);
   const poza = useRef<HTMLInputElement>(null);
   useEffect(() => { if (stare.ok) form.current?.reset(); }, [stare]);
 
+  // Cu modulul Asistent AI activ, poza (deja micșorată) se citește și completează câmpurile.
+  const { citireAI, firmaId } = p;
+  useEffect(() => {
+    const el = poza.current;
+    if (!citireAI || !el) return;
+    const laFisier = () => {
+      const f = el.files?.[0];
+      if (!f) return;
+      startCitire(async () => {
+        const fd = new FormData();
+        fd.set("document", f);
+        const r = await citesteDocumentPredare(firmaId, fd);
+        const c = r.campuri ?? {};
+        if (c.contract_id) setContract(c.contract_id);
+        if (c.cod_deseu) setCod(c.cod_deseu);
+        if (c.cantitate_kg != null) { setMod("kg"); setCantitate(String(c.cantitate_kg)); }
+        if (c.data) setData(c.data);
+        if (c.tip_document) setTipDoc(c.tip_document);
+        if (c.numar_document) setNrDoc(c.numar_document);
+        setCitire(r);
+      });
+    };
+    el.addEventListener("fisier-pregatit", laFisier);
+    return () => el.removeEventListener("fisier-pregatit", laFisier);
+  }, [citireAI, firmaId]);
+
   function folosesteRecurenta(r: Recurenta) {
     setPunct(r.punct_lucru_id); setContract(r.contract_id); setCod(r.cod_deseu);
     setTipDoc(r.tip_document); setMijloc(r.mijloc_transport); setMod("kg");
-    setCantitate(""); setData(""); setNrDoc("");
+    setCantitate(""); setData(""); setNrDoc(""); setCitire(null);
     if (poza.current) poza.current.value = "";
     form.current?.querySelector<HTMLInputElement>("input[name=cantitate_kg]")?.focus();
   }
@@ -119,9 +148,24 @@ export function FormPredare(p: {
           <option value="H">H – transport hidraulic</option><option value="CF">CF – cale ferată</option><option value="A">A – altele</option>
         </select>
       </Camp>
-      <Camp eticheta="Poza documentului" ajutor="Fotografiază avizul sau bonul cu telefonul.">
-        <input ref={poza} name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
-      </Camp>
+      <div className={p.citireAI ? "md:col-span-3" : ""}>
+        <Camp eticheta="Poza documentului" ajutor={p.citireAI
+          ? "Fotografiază avizul, bonul sau factura. Asistentul AI completează câmpurile de mai sus; tu verifici și salvezi."
+          : "Fotografiază avizul sau bonul cu telefonul."}>
+          <input ref={poza} name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
+        </Camp>
+        {citesc && <p className="mt-2 text-sm text-stone-600">Citesc documentul…</p>}
+        {citire?.eroare && <div className="mt-2"><Mesaj tip="atentie">{citire.eroare}</Mesaj></div>}
+        {citire && !citire.eroare && (
+          <div className="mt-2 space-y-2">
+            <Mesaj tip="ok">
+              Am completat câmpurile din document. Verifică-le și apasă „Salvează predarea”.
+              {citire.necitite && citire.necitite.length > 0 && ` Nu am putut citi: ${citire.necitite.join(", ")}.`}
+            </Mesaj>
+            {citire.atentie?.map((a) => <Mesaj key={a} tip="atentie">{a}</Mesaj>)}
+          </div>
+        )}
+      </div>
       <div className="space-y-3 md:col-span-3">
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
         {stare.ok && <Mesaj tip="ok">{stare.ok}</Mesaj>}

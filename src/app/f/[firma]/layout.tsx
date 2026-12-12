@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { contextFirma } from "@/lib/firma";
 import { PozeMici } from "@/components/poze-mici";
+import { modulAIActiv } from "@/lib/ai";
 
 export default async function LayoutFirma({ children, params }: { children: React.ReactNode; params: Promise<{ firma: string }> }) {
   const { firma: id } = await params;
-  const { firma, rol, gestioneaza } = await contextFirma(id);
+  const { sb, firma, rol, gestioneaza } = await contextFirma(id);
+  const ai = await modulAIActiv(sb, id);
   const meniu = [
     ["", "Ce am de făcut"],
     ["/predari", "Predări"],
@@ -20,6 +22,7 @@ export default async function LayoutFirma({ children, params }: { children: Reac
         ]
       : []),
     ["/ghid", "Ghid"],
+    ...(gestioneaza || ai ? [["/asistent", "Asistent AI"]] : []),
   ];
   const expirat = firma.stare_abonament === "expirat" || firma.stare_abonament === "inchis" || firma.abonament_pana_la < new Date().toISOString().slice(0, 10);
   return (

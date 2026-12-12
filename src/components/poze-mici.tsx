@@ -24,7 +24,9 @@ export function PozeMici() {
       const input = e.target;
       if (!(input instanceof HTMLInputElement) || input.type !== "file" || !input.files?.length) return;
       const fisiere = [...input.files];
-      if (!fisiere.some((f) => f.type.startsWith("image/"))) return;
+      // „fisier-pregatit” anunță formularul că fișierul final (micșorat) e în câmp.
+      const gata = () => input.dispatchEvent(new Event("fisier-pregatit"));
+      if (!fisiere.some((f) => f.type.startsWith("image/"))) return gata();
       // Formularul nu se poate trimite cât timp poza se pregătește.
       input.setCustomValidity("Se pregătește poza…");
       try {
@@ -32,6 +34,7 @@ export function PozeMici() {
         for (const f of fisiere) dt.items.add(f.type.startsWith("image/") ? await micsoreaza(f) : f);
         input.files = dt.files;
         input.setCustomValidity("");
+        gata();
       } catch {
         input.value = "";
         input.setCustomValidity("");

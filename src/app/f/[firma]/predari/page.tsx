@@ -4,11 +4,13 @@ import { data as fData, kg } from "@/lib/format";
 import { Card, Tabel, Titlu } from "@/components/ui";
 import { FormPredare } from "./form-predare";
 import { stergePredare } from "./actions";
+import { modulAIActiv } from "@/lib/ai";
 
 export default async function Predari({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ luna?: string }> }) {
   const { firma } = await params;
   const luna = (await searchParams).luna ?? new Date().toISOString().slice(0, 7);
   const { sb, gestioneaza } = await contextFirma(firma);
+  const citireAI = await modulAIActiv(sb, firma);
   const inceput = `${luna}-01`;
   const d = new Date(inceput); d.setMonth(d.getMonth() + 1);
   const sfarsit = d.toISOString().slice(0, 10);
@@ -53,7 +55,7 @@ export default async function Predari({ params, searchParams }: { params: Promis
               id: c.id, coduri: c.coduri_deseuri,
               eticheta: `${c.colectori?.denumire ?? c.colectori_propusi?.denumire} (${c.tip === "operator_uat" ? "operator UAT" : "contract separat"}, nr. ${c.numar})`,
             }))}
-            coduri={coduri ?? []} densitati={dens}
+            coduri={coduri ?? []} densitati={dens} citireAI={citireAI}
             recurente={[...recurente.values()].map((r) => ({
               punct_lucru_id: r.punct_lucru_id, contract_id: r.contract_id!, cod_deseu: r.cod_deseu,
               tip_document: r.tip_document ?? "aviz", mijloc_transport: r.mijloc_transport,
