@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { anCurent, contextFirma } from "@/lib/firma";
-import { data as fData, kg, lei } from "@/lib/format";
+import { data as fData, kg, lei, luna as fLuna } from "@/lib/format";
 import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { calculeaza, genereaza } from "./actions";
-import { FormDecizie, FormDepusa, FormPlata } from "./forms";
+import { FormDecizie, FormDepusa, FormPlata, FormPlataDeclaratie, FormScan } from "./forms";
 
-type Categorie = { categorie: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
+type Categorie = { categorie: string; procent?: number; kg_norma?: number; kg_documentat?: number; sursa_compozitie?: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
+type Modificare = { indicator: string; unitate: string; inainte: number; acum: number; document_id: string | null };
+const numeFractie = (c: string) => (c === "reciclabile" ? "Reciclabile" : c === "biodegradabile" ? "Biodegradabile" : "Reziduale");
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
 
 export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string }> }) {
@@ -19,11 +21,11 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
 
   const [{ data: est }, { data: declaratii }, { data: decizii }] = await Promise.all([
     sb.from("estimari").select("*").eq("punct_lucru_id", punct).eq("an", an).order("calculat_la", { ascending: false }).limit(1),
-    sb.from("declaratii").select("*, puncte_lucru(denumire)").eq("firma_id", firma).order("creat_la", { ascending: false }),
+    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id)").eq("firma_id", firma).order("creat_la", { ascending: false }),
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
-  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; fara_dovada?: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[]; categorii?: Categorie[] } | undefined;
+  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; fara_dovada?: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[]; categorii?: Categorie[]; fata_de_declaratia?: string | null; modificari?: Modificare[] } | undefined;
   const ale = (declaratii ?? []).filter((d) => d.punct_lucru_id === punct && d.an === an);
 
   return (
@@ -62,15 +64,18 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                 <div className="flex justify-between"><dt>Cantitate după normă</dt><dd className="tabular-nums">{kg(det.norma_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Predat cu documente în {an}</dt><dd className="tabular-nums">{kg(det.predat_documentat_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Total declarat (niciodată sub normă)</dt><dd className="font-medium tabular-nums">{kg(e.total_kg)}</dd></div>
-                <div className="flex justify-between"><dt>Din care reciclat documentat</dt><dd className="tabular-nums">{kg(e.reciclat_kg)}</dd></div>
+                <div className="flex justify-between"><dt>{det.categorii && det.categorii.length > 0 ? "Din care reciclabile" : "Din care reciclat documentat"}</dt><dd className="tabular-nums">{kg(e.reciclat_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Rezidual</dt><dd className="tabular-nums">{kg(e.rezidual_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Baza de taxare</dt><dd>{det.baza_taxare === "rezidual" ? "rezidual" : "total"}</dd></div>
                 {det.categorii && det.categorii.length > 0 ? (
                   <div className="md:col-span-2">
-                    <Tabel cap={["Categorie tomberon", "kg", "Densitate", "m³", "Tomberon", "kg/tomberon", "Preț/tomberon", "Nr. tomberoane", "Tarif lei/m³", "Valoare"]}>
+                    <Tabel cap={["Fracție", "Pondere", "Din normă", "Predat documentat", "kg declarat", "Densitate", "m³", "Tomberon", "kg/tomberon", "Preț/tomberon", "Nr. tomberoane", "Tarif lei/m³", "Valoare"]}>
                       {det.categorii.map((c) => (
                         <tr key={c.categorie}>
-                          <td className="px-2 py-2">{c.categorie === "reciclabile" ? "Reciclabile" : c.categorie === "biodegradabile" ? "Biodegradabile" : "Reziduale"}</td>
+                          <td className="px-2 py-2">{numeFractie(c.categorie)}</td>
+                          <td className="px-2 py-2 tabular-nums" title={c.sursa_compozitie}>{c.procent != null ? `${Number(c.procent).toLocaleString("ro-RO")} %` : "—"}</td>
+                          <td className="px-2 py-2 tabular-nums">{c.kg_norma != null ? kg(c.kg_norma) : "—"}</td>
+                          <td className="px-2 py-2 tabular-nums">{c.kg_documentat != null ? kg(c.kg_documentat) : "—"}</td>
                           <td className="px-2 py-2 tabular-nums">{kg(c.kg)}</td>
                           <td className="px-2 py-2 tabular-nums">{c.densitate_kg_m3} kg/m³</td>
                           <td className="px-2 py-2 tabular-nums">{Number(c.mc).toLocaleString("ro-RO")}</td>
@@ -83,7 +88,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                         </tr>
                       ))}
                     </Tabel>
-                    <p className="mt-1 text-xs text-stone-500">Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA. Tomberonul se alege la punctul de lucru.</p>
+                    <p className="mt-1 text-xs text-stone-500">Fiecare fracție = cantitatea după normă × ponderea ei (sursa: {det.categorii[0]?.sursa_compozitie ?? "—"}); predările documentate o pot doar crește, iar ce crește la reciclabile sau bio scade din reziduale. Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA. Tomberonul se alege la punctul de lucru.</p>
                   </div>
                 ) : <>
                 <div className="flex justify-between"><dt>Cantitate taxabilă</dt><dd className="tabular-nums">{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "t" : "m³"}{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}</dd></div>
@@ -96,21 +101,58 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
               {e.stare === "lipsa_dovada" && (
                 <Mesaj tip="atentie">Încarcă documentul doveditor pentru indicatorii care au scăzut față de anul trecut: {(det.fara_dovada ?? []).join(", ")}. Apoi recalculează.</Mesaj>
               )}
+              {det.fata_de_declaratia && (
+                <div className="rounded-lg border border-stone-200 p-3 text-sm">
+                  <p className="font-medium">Există o declarație depusă pe {an}: orice schimbare se declară printr-o declarație de impunere rectificativă. Calculul de mai sus e pe an întreg cu situația de acum; rectificativa îl aplică de la luna aleasă, iar diferența (+/−) apare pe declarație.</p>
+                  {(det.modificari ?? []).length > 0 ? (
+                    <ul className="mt-1 list-disc pl-5 text-stone-700">
+                      {(det.modificari ?? []).map((m) => <li key={m.indicator}>{m.indicator}: {m.inainte} → {m.acum} {m.unitate}{m.document_id ? " (cu document)" : ""}</li>)}
+                    </ul>
+                  ) : <p className="mt-1 text-stone-600">Indicatorii sunt la fel; diferența vine din predări sau din tomberoane.</p>}
+                </div>
+              )}
               {e.stare !== "lipsa_dovada" && !det.nu_e_necesara_declaratie && (
-                <form action={genereaza.bind(null, firma, e.id)}><button className="rounded-lg bg-green-800 px-4 py-2 text-sm text-white">Generează declarația</button></form>
+                <form action={genereaza.bind(null, firma, e.id)} className="flex flex-wrap items-end gap-3 text-sm">
+                  {det.fata_de_declaratia && (
+                    <label className="block">
+                      <span className="font-medium">Se aplică de la luna</span>
+                      <input name="de_la" type="month" required min={`${an}-01`} max={`${an}-12`} className="mt-1 block rounded border border-stone-300 px-2 py-1" />
+                      <span className="mt-1 block text-xs text-stone-500">Luna în care s-a schimbat situația. Lunile dinainte rămân ca în declarația depusă.</span>
+                    </label>
+                  )}
+                  <button className="rounded-lg bg-green-800 px-4 py-2 text-white">{det.fata_de_declaratia ? "Generează declarația de impunere rectificativă" : `Generează declarația de impunere anuală ${an}`}</button>
+                </form>
               )}
             </div>
           )}
         </Card>
 
-        <Card titlu="Declarațiile punctului">
+        <Card titlu={`Declarațiile pe ${an}`}>
           {ale.length === 0 ? <p className="text-sm text-stone-600">Nicio declarație pentru {an}.</p> : ale.map((d) => (
             <div key={d.id} className="border-b border-stone-100 py-3 last:border-0">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span><b>{d.tip === "initiala" ? "Inițială" : "Rectificativă"}</b> v{d.versiune} · {lei(d.suma)} · {d.stare === "depusa" ? `depusă ${fData(d.depusa_la)}, nr. ${d.numar_inregistrare}` : "nedepusă"}</span>
+                <span>
+                  <b>{d.tip === "initiala" ? `Declarația de impunere anuală ${d.an}` : `Declarație de impunere rectificativă nr. ${d.versiune - 1}/${d.an}`}</b>
+                  {d.tip === "rectificativa" && d.aplicabila_de_la && <> (de la {fLuna(d.aplicabila_de_la)})</>} · {lei(d.suma)}
+                  {d.diferente && <> · diferență {Number(d.diferente.diferenta) > 0 ? "+" : ""}{lei(d.diferente.diferenta)}</>}
+                  {" · "}{d.confirmata_la ? <span className="text-green-800">confirmată, în registrul deșeurilor</span>
+                    : d.stare === "depusa" ? `depusă ${fData(d.depusa_la)}, nr. ${d.numar_inregistrare}` : "nedepusă"}
+                </span>
                 <Link className="text-green-800 underline" href={`/f/${firma}/declaratie/${d.id}`}>Vezi / printează</Link>
               </div>
-              {d.stare !== "depusa" && <div className="mt-3"><FormDepusa firmaId={firma} declaratieId={d.id} /></div>}
+              {d.stare !== "depusa" && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-stone-600">Printează declarația (sau salveaz-o ca PDF) și depune-o la serviciul de impozite și taxe al UAT-ului{d.canal_depunere ? `: ${d.canal_depunere}` : ""}. Apoi trece aici numărul de înregistrare.</p>
+                  <FormDepusa firmaId={firma} declaratieId={d.id} />
+                </div>
+              )}
+              {d.stare === "depusa" && !d.confirmata_la && (
+                <div className="mt-3 space-y-2 rounded-lg bg-stone-50 p-3">
+                  <p className="text-xs text-stone-600">Se confirmă automat când are scanul declarației înregistrate la organul fiscal și dovada plății. Atunci cantitățile intră în registrul deșeurilor, pe fracții.</p>
+                  {d.dovada_document_id ? <p className="text-xs">Scanul înregistrat: ✓</p> : <FormScan firmaId={firma} declaratieId={d.id} />}
+                  {(d.plati ?? []).some((p: { document_id: string | null }) => p.document_id) ? <p className="text-xs">Dovada plății: ✓</p> : <FormPlataDeclaratie firmaId={firma} declaratieId={d.id} />}
+                </div>
+              )}
             </div>
           ))}
         </Card>
@@ -136,7 +178,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
             );
           })}
           {(declaratii ?? []).some((d) => d.stare === "depusa") ? (
-            <FormDecizie firmaId={firma} declaratii={(declaratii ?? []).filter((d) => d.stare === "depusa").map((d) => ({ id: d.id, eticheta: `${d.puncte_lucru?.denumire} ${d.an} v${d.versiune} (${lei(d.suma)})` }))} />
+            <FormDecizie firmaId={firma} declaratii={(declaratii ?? []).filter((d) => d.stare === "depusa").map((d) => ({ id: d.id, eticheta: `${d.puncte_lucru?.denumire} ${d.an} ${d.tip === "initiala" ? "anuală" : `rectificativă nr. ${d.versiune - 1}`} (${lei(d.suma)})` }))} />
           ) : <p className="text-sm text-stone-500">Decizia se adaugă după ce declarația e marcată depusă.</p>}
         </Card>
       </div>

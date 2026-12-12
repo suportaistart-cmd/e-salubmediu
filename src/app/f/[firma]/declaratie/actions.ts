@@ -14,28 +14,61 @@ export async function calculeaza(firmaId: string, punct: string, an: number): Pr
   redirect(`${cale(firmaId)}?punct=${punct}&an=${an}`);
 }
 
-export async function genereaza(firmaId: string, estimareId: string): Promise<void> {
+export async function genereaza(firmaId: string, estimareId: string, form: FormData): Promise<void> {
   const { sb } = await contextFirma(firmaId);
-  const { data, error } = await sb.rpc("genereaza_declaratie", { p_estimare: estimareId });
+  const deLa = String(form.get("de_la") ?? "").trim();
+  const { data, error } = await sb.rpc("genereaza_declaratie", { p_estimare: estimareId, p_de_la: deLa ? `${deLa}-01` : null });
   if (error) redirect(`${cale(firmaId)}?eroare=${encodeURIComponent(error.message)}`);
   redirect(`${cale(firmaId)}/${data}`);
 }
+
+const CONFIRMATA = "Declarația e confirmată: are scanul înregistrat la organul fiscal și dovada plății. Cantitățile au intrat automat în registrul deșeurilor, pe fracții, iar ponderea punctului s-a actualizat.";
 
 export async function marcheazaDepusa(firmaId: string, declaratieId: string, _: Stare, form: FormData): Promise<Stare> {
   const { sb, user } = await contextFirma(firmaId);
   try {
     const dovada = await incarcaDocument(sb, firmaId, user.id, form.get("dovada") as File | null, "dovada_depunere");
-    const { error } = await sb.from("declaratii").update({
-      stare: "depusa",
-      numar_inregistrare: String(form.get("numar")).trim(),
-      depusa_la: String(form.get("data")),
-      ...(dovada ? { dovada_document_id: dovada } : {}),
-    }).eq("id", declaratieId);
+    const { data: confirmata, error } = await sb.rpc("marcheaza_depusa", {
+      p_declaratie: declaratieId,
+      p_numar: String(form.get("numar") ?? "").trim(),
+      p_data: String(form.get("data")),
+      p_dovada: dovada,
+    });
     if (error) return { eroare: error.message };
-    const { data: n, error: e2 } = await sb.rpc("genereaza_predari_declarate", { p_declaratie: declaratieId });
-    if (e2) return { eroare: `Declarația e marcată depusă, dar predările lunare nu s-au generat: ${e2.message}` };
     revalidatePath(cale(firmaId));
-    return { ok: `Declarația e marcată depusă. Am trecut în evidență ${n} luni de predări către operatorul UAT.` };
+    return { ok: confirmata ? CONFIRMATA : "Declarația e marcată depusă. Se confirmă automat când are scanul înregistrat și dovada plății." };
+  } catch (e) {
+    return { eroare: (e as Error).message };
+  }
+}
+
+export async function ataseazaScan(firmaId: string, declaratieId: string, _: Stare, form: FormData): Promise<Stare> {
+  const { sb, user } = await contextFirma(firmaId);
+  try {
+    const doc = await incarcaDocument(sb, firmaId, user.id, form.get("scan") as File | null, "dovada_depunere");
+    if (!doc) return { eroare: "Alege scanul sau fotografia declarației înregistrate." };
+    const { data: confirmata, error } = await sb.rpc("ataseaza_confirmare_fiscala", { p_declaratie: declaratieId, p_document: doc });
+    if (error) return { eroare: error.message };
+    revalidatePath(cale(firmaId));
+    return { ok: confirmata ? CONFIRMATA : "Scanul e salvat. Mai lipsește dovada plății." };
+  } catch (e) {
+    return { eroare: (e as Error).message };
+  }
+}
+
+export async function platesteDeclaratia(firmaId: string, declaratieId: string, _: Stare, form: FormData): Promise<Stare> {
+  const { sb, user } = await contextFirma(firmaId);
+  try {
+    const documentId = await incarcaDocument(sb, firmaId, user.id, form.get("document") as File | null, "dovada_plata");
+    if (!documentId) return { eroare: "Încarcă dovada plății (ordin de plată, chitanță)." };
+    const { error } = await sb.from("plati").insert({
+      firma_id: firmaId, declaratie_id: declaratieId, data: String(form.get("data")),
+      suma: Number(String(form.get("suma")).replace(",", ".")), document_id: documentId,
+    });
+    if (error) return { eroare: error.message };
+    const { data: d } = await sb.from("declaratii").select("confirmata_la").eq("id", declaratieId).single();
+    revalidatePath(cale(firmaId));
+    return { ok: d?.confirmata_la ? CONFIRMATA : "Plata e salvată. Mai lipsește scanul declarației înregistrate." };
   } catch (e) {
     return { eroare: (e as Error).message };
   }

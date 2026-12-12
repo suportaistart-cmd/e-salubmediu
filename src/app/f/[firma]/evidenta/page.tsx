@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { anCurent, contextFirma } from "@/lib/firma";
-import { kg, luna as fLuna } from "@/lib/format";
+import { data as fData, kg, lei, luna as fLuna } from "@/lib/format";
 import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { evidentaAn } from "./date";
 import { confirmaLuna, inchideLuna } from "./actions";
@@ -15,10 +15,11 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
   const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma).order("creat_la");
   const punct = sp.punct ?? puncte?.[0]?.id;
   if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
-  const [randuri, { data: inchise }, { data: coduri }] = await Promise.all([
+  const [randuri, { data: inchise }, { data: coduri }, { data: reg }] = await Promise.all([
     evidentaAn(sb, firma, punct, an),
     sb.from("luni_inchise").select("luna").eq("punct_lucru_id", punct).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
     sb.from("coduri_deseuri").select("cod, denumire"),
+    sb.from("registru_anual").select("*").eq("punct_lucru_id", punct).eq("an", an).maybeSingle(),
   ]);
   const den = new Map((coduri ?? []).map((c) => [c.cod, c.denumire]));
   const inch = new Set((inchise ?? []).map((l) => l.luna));
@@ -56,6 +57,25 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
                 </form>
               ))}
             </div>
+          </Card>
+        )}
+        {gestioneaza && reg && (
+          <Card titlu={`Registrul deșeurilor pe ${an}`}>
+            <p className="mb-3 text-sm text-stone-600">Se completează automat din declarația de impunere anuală și din rectificativele confirmate (scan înregistrat la organul fiscal și dovada plății), plus predările cu documente.</p>
+            <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+              <div className="flex justify-between"><dt>Reziduale</dt><dd className="tabular-nums">{kg(reg.reziduale_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Reciclabile</dt><dd className="tabular-nums">{kg(reg.reciclabile_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Biodegradabile</dt><dd className="tabular-nums">{kg(reg.biodegradabile_kg)}</dd></div>
+              <div className="flex justify-between font-medium"><dt>Total produs</dt><dd className="tabular-nums">{kg(reg.total_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Datorat pentru salubrizare</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
+              <div className="flex justify-between font-medium"><dt>Plătit (cu dovadă)</dt><dd className="tabular-nums">{lei(reg.platit)}</dd></div>
+              {Number(reg.rest_de_plata) > 0 && <div className="flex justify-between text-amber-800"><dt>Rest de plată</dt><dd className="tabular-nums">{lei(reg.rest_de_plata)}</dd></div>}
+            </dl>
+            {reg.declaratie_id && (
+              <p className="mt-2 text-xs text-stone-500">
+                În vigoare: {reg.tip === "initiala" ? `declarația de impunere anuală ${an}` : `declarația de impunere rectificativă nr. ${reg.versiune - 1}/${an}`}, nr. {reg.numar_inregistrare} din {fData(reg.depusa_la)}.
+              </p>
+            )}
           </Card>
         )}
         <Card titlu={`Anul ${an}, cantități în kg`}>
