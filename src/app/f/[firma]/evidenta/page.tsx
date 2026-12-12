@@ -15,13 +15,20 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
   const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma).order("creat_la");
   const punct = sp.punct ?? puncte?.[0]?.id;
   if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
-  const [randuri, { data: inchise }, { data: coduri }, { data: reg }, { data: contracteSep }] = await Promise.all([
+  const [randuri, { data: inchise }, { data: coduri }, { data: reg }, { data: contracteSep }, { data: declAn }, { data: predDoc }] = await Promise.all([
     evidentaAn(sb, firma, punct, an),
     sb.from("luni_inchise").select("luna").eq("punct_lucru_id", punct).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
     sb.from("coduri_deseuri").select("cod, denumire"),
     sb.from("registru_anual").select("*").eq("punct_lucru_id", punct).eq("an", an).maybeSingle(),
     sb.from("registru_contracte").select("*").eq("punct_lucru_id", punct).eq("an", an).order("numar"),
+    sb.from("declaratii").select("id, tip, versiune, numar_inregistrare, depusa_la, dovada_document_id, confirmata_la, plati(id, data, suma, document_id), decizii_impunere(numar, plati(id, data, suma, document_id))")
+      .eq("punct_lucru_id", punct).eq("an", an).not("confirmata_la", "is", null).order("versiune"),
+    sb.from("predari").select("id, contract_id, cod_deseu, data, tip_document, numar_document, document_id, contracte(document_id)")
+      .eq("punct_lucru_id", punct).eq("sursa", "document").not("contract_id", "is", null).gte("data", `${an}-01-01`).lte("data", `${an}-12-31`).order("data"),
   ]);
+  type PlataDoc = { id: string; data: string; suma: number; document_id: string | null };
+  const docLink = (id: string | null | undefined, text: string) =>
+    id ? <a className="text-green-800 underline" href={`/f/${firma}/document/${id}`} target="_blank">{text}</a> : <span className="text-amber-800">{text} (fără copie)</span>;
   const den = new Map((coduri ?? []).map((c) => [c.cod, c.denumire]));
   const inch = new Set((inchise ?? []).map((l) => l.luna));
   const perCod = new Map<string, Map<number, typeof randuri[number]>>();
@@ -83,6 +90,34 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
                 ))}
               </ul>
             )}
+            <div className="mt-4 text-sm">
+              <p className="font-medium">Dovezi</p>
+              <ul className="mt-1 space-y-1">
+                {(declAn ?? []).map((d) => {
+                  const plati = [...((d.plati ?? []) as PlataDoc[]), ...((d.decizii_impunere ?? []) as { plati: PlataDoc[] }[]).flatMap((z) => z.plati ?? [])];
+                  return (
+                    <li key={d.id}>
+                      {d.tip === "initiala" ? `Declarația de impunere anuală ${an}` : `Declarația de impunere rectificativă nr. ${d.versiune - 1}/${an}`}, nr. {d.numar_inregistrare} din {fData(d.depusa_la)}:{" "}
+                      {docLink(d.dovada_document_id, "scan înregistrat")}
+                      {plati.map((p) => <span key={p.id}> · {docLink(p.document_id, `plata ${lei(p.suma)} din ${fData(p.data)}`)}</span>)}
+                    </li>
+                  );
+                })}
+                {(contracteSep ?? []).map((c) => {
+                  const pred = (predDoc ?? []).filter((p) => p.contract_id === c.contract_id && p.cod_deseu === c.cod_deseu);
+                  const docContract = (pred[0]?.contracte as unknown as { document_id: string | null } | null)?.document_id;
+                  return (
+                    <li key={`d-${c.contract_id}-${c.cod_deseu}`}>
+                      Contract nr. {c.numar} ({c.operator}), cod <span className="font-mono">{c.cod_deseu}</span>:{" "}
+                      {pred.length === 0 ? <span className="text-stone-500">nicio predare în {an}</span> : pred.map((p, i) => (
+                        <span key={p.id}>{i > 0 && " · "}{docLink(p.document_id, `${p.tip_document} ${p.numar_document} (${fData(p.data)})`)}</span>
+                      ))}
+                      {docContract && <> · {docLink(docContract, "contractul")}</>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
             {reg.declaratie_id && (
               <p className="mt-2 text-xs text-stone-500">
                 În vigoare: {reg.tip === "initiala" ? `declarația de impunere anuală ${an}` : `declarația de impunere rectificativă nr. ${reg.versiune - 1}/${an}`}, nr. {reg.numar_inregistrare} din {fData(reg.depusa_la)}.
