@@ -1,6 +1,6 @@
 import type { contextFirma } from "@/lib/firma";
 import { data as fData, dupaZile } from "@/lib/format";
-import { moduleActive, type CodModul } from "@/lib/module";
+import { MODULE, moduleActive, modulePropuse, type CodModul } from "@/lib/module";
 
 export type Sarcina = { text: string; detaliu?: string; link: string; urgent?: boolean };
 type Sb = Awaited<ReturnType<typeof contextFirma>>["sb"];
@@ -16,8 +16,10 @@ export function termenViza(dataEmiterii: string, an: number) {
 
 // Ce are firma de făcut din modulele active. Se calculează din documentele încărcate, fără confirmări manuale.
 export async function sarciniModule(sb: Sb, firmaId: string): Promise<Sarcina[]> {
-  const active = await moduleActive(sb, firmaId);
+  const [active, propuse] = await Promise.all([moduleActive(sb, firmaId), modulePropuse(sb, firmaId)]);
   const s: Sarcina[] = [];
+  for (const [cod, motiv] of propuse)
+    s.push({ text: `Activează modulul „${MODULE.find((m) => m.cod === cod)?.nume}”`, detaliu: `Propus pentru ${motiv}.`, link: `/f/${firmaId}/obligatii` });
   const azi = dupaZile(0);
   const peste30 = dupaZile(30);
   const an = new Date().getFullYear();

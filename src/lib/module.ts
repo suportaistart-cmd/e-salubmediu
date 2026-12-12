@@ -16,3 +16,24 @@ export async function moduleActive(sb: Awaited<ReturnType<typeof contextFirma>>[
   const setate = new Map<string, boolean>((data ?? []).map((m: { modul: string; activ: boolean }) => [m.modul, m.activ]));
   return new Set(MODULE.filter((m) => setate.get(m.cod) ?? m.implicit).map((m) => m.cod));
 }
+
+// Modulele propuse după codul CAEN al punctelor de lucru; firma le activează tot singură.
+// 86 = activități referitoare la sănătatea umană, 75 = activități veterinare (CAEN Rev. 2 și Rev. 3).
+const PROPUNERI: { prefix: string; modul: CodModul; motiv: string }[] = [
+  { prefix: "86", modul: "medicale", motiv: "activitate medicală (CAEN 86)" },
+  { prefix: "75", modul: "medicale", motiv: "activitate veterinară (CAEN 75)" },
+];
+
+export async function modulePropuse(sb: Awaited<ReturnType<typeof contextFirma>>["sb"], firmaId: string) {
+  const [{ data: puncte }, { data: setate }] = await Promise.all([
+    sb.from("puncte_lucru").select("denumire, cod_caen").eq("firma_id", firmaId).eq("activ", true),
+    sb.from("module_firma").select("modul").eq("firma_id", firmaId),
+  ]);
+  const decise = new Set((setate ?? []).map((m: { modul: string }) => m.modul));
+  const r = new Map<CodModul, string>();
+  for (const p of puncte ?? []) {
+    const caen = String(p.cod_caen ?? "").replace(/\D/g, "");
+    for (const x of PROPUNERI) if (caen.startsWith(x.prefix) && !decise.has(x.modul) && !r.has(x.modul)) r.set(x.modul, `${x.motiv}, la „${p.denumire}”`);
+  }
+  return r;
+}
