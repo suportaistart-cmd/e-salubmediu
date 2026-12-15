@@ -548,6 +548,76 @@ test('asistent AI: cheia firmei e doar a ei; operatorul o folosește, dar nu o s
   assert.equal(await ca(B, async (q) => (await q(`select utilizari_ai_azi($1) n`, [firmaA])).rows[0].n), 0);
 });
 
+test('tarifele firmei pe tip de deșeu: introduse de firmă cu document, folosite în declarație; listă deschisă; izolate pe firmă', async () => {
+  const murfatlar = (await sql(`select id from uat where denumire = 'Murfatlar'`)).rows[0].id;
+  const profil = (await sql(`select id from profiluri_activitate where cod = 'magazin'`)).rows[0].id;
+  const ang = (await sql(`select id from indicatori where cod = 'angajat'`)).rows[0].id;
+  const punct = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, profil_id) values ($1, 'Murfatlar 2', 'Str. 9', $2, $3) returning id`,
+    [firmaA, murfatlar, profil])).rows[0].id);
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2027, $3, 10)`,
+    [firmaA, punct, ang]));
+  const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'contract', 'x/tarif', 'h-tarif', $2) returning id`, [firmaA, A])).rows[0].id;
+  const docB = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'contract', 'x/tarifB', 'h-tarifB', $2) returning id`, [firmaB, B])).rows[0].id;
+  const ins = (q, firma, v) => q(
+    `insert into tarife_firma (firma_id, punct_lucru_id, categorie, denumire, coduri_deseuri, unitate, tarif, densitate_kg_m3, valabil_de_la, sursa, document_id)
+     values ($1, $2, $3, $4, coalesce($5, '{}'::text[]), $6, $7, $8, $9, $10, $11) returning id`,
+    [firma, v.punct ?? null, v.categorie ?? null, v.denumire ?? null, v.coduri ?? null, v.unitate, v.tarif, v.densitate ?? null,
+     v.de_la ?? '2027-01-01', 'Contract nr. 7/2027', v.doc === undefined ? doc : v.doc]);
+  // reziduale: tariful punctului (300 lei/m³) bate tariful pe toată firma (999 lei/m³)
+  await ca(A, (q) => ins(q, firmaA, { categorie: 'reziduale', unitate: 'm3', tarif: 999 }));
+  await ca(A, (q) => ins(q, firmaA, { punct, categorie: 'reziduale', unitate: 'm3', tarif: 300 }));
+  // reciclabile în lei/t; densitatea rămâne cea a fracției (150 kg/m³), firma nu o poate schimba
+  await ca(A, (q) => ins(q, firmaA, { categorie: 'reciclabile', unitate: 'tona', tarif: 1000 }));
+  await assert.rejects(ca(A, (q) => ins(q, firmaA, { categorie: 'reciclabile', unitate: 'm3', tarif: 50, densitate: 60 })));
+  // alte tipuri de deșeu, pe care nu le preia operatorul de salubrizare: cu tariful și densitatea lor
+  await ca(A, (q) => ins(q, firmaA, { denumire: 'Uleiuri uzate', coduri: ['20 01 25'], unitate: 'tona', tarif: 2000 }));
+  await ca(A, (q) => ins(q, firmaA, { denumire: 'Lemn', coduri: ['20 01 38'], unitate: 'm3', tarif: 40, densitate: 200 }));
+  // fără document, fără cod sau cu documentul altei firme: refuzat
+  await assert.rejects(ca(A, (q) => ins(q, firmaA, { categorie: 'biodegradabile', unitate: 'm3', tarif: 10, doc: null })));
+  await assert.rejects(ca(A, (q) => ins(q, firmaA, { denumire: 'Fără cod', unitate: 'tona', tarif: 10 })));
+  await assert.rejects(ca(A, (q) => ins(q, firmaA, { categorie: 'biodegradabile', unitate: 'm3', tarif: 10, doc: docB })), /nu aparține firmei/);
+  // izolare: B nu vede și nu scrie tarifele lui A; operatorul nu le vede
+  await assert.rejects(ca(B, (q) => ins(q, firmaA, { categorie: 'biodegradabile', unitate: 'm3', tarif: 10, doc: docB })));
+  assert.equal(await ca(B, async (q) => (await q(`select count(*)::int n from tarife_firma where firma_id = $1`, [firmaA])).rows[0].n), 0);
+  assert.equal(await ca(opA, async (q) => (await q(`select count(*)::int n from tarife_firma`)).rows[0].n), 0);
+  assert.equal(await ca(B, async (q) => (await q(`select count(*)::int n from costuri_tarife_firma($1, 2027)`, [firmaA])).rows[0].n), 0);
+
+  const id = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2027) id', [punct])).rows[0].id);
+  const e = (await sql('select * from estimari where id = $1', [id])).rows[0];
+  const cat = Object.fromEntries(e.detaliu.categorii.map((c) => [c.categorie, c]));
+  assert.equal(Number(cat.reziduale.tarif_lei_m3), 300);
+  assert.match(cat.reziduale.sursa_tarif, /^Tariful firmei/);
+  assert.equal(cat.reziduale.document_tarif_id, doc);
+  assert.equal(Number(cat.reciclabile.densitate_kg_m3), 150);
+  assert.equal(cat.reciclabile.unitate_tarif, 'tona');
+  assert.equal(Number(cat.reciclabile.tarif_lei_m3), 150);
+  // bio: firma nu are tarif, rămâne tariful UAT (269 lei/m³) și densitatea SMID
+  assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  assert.equal(Number(cat.reziduale.suma), r2(Number(cat.reziduale.kg) / 350 * 300));
+  assert.equal(Number(cat.reciclabile.suma), r2(Number(cat.reciclabile.kg) / 1000 * 1000));
+  // costul celuilalt tip: 50 kg predate documentat pe 20 01 25 × 2000 lei/t = 100 lei
+  const c = await db.connect();
+  try {
+    await c.query('begin'); await c.query(`set local session_replication_role = replica`);
+    await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, '20 01 25', 50, '2027-04-10', 'aviz', 'U-1', 'reciclare')`, [firmaA, punct, colector]);
+    await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, '20 01 38', 400, '2027-04-10', 'aviz', 'L-1', 'reciclare')`, [firmaA, punct, colector]);
+    await c.query('commit');
+  } finally { c.release(); }
+  // lemn: 400 kg / 200 kg/m³ = 2 m³ × 40 lei = 80 lei
+  const cost = await ca(A, async (q) => (await q(
+    `select t.denumire, c.* from costuri_tarife_firma($1, 2027) c join tarife_firma t on t.id = c.tarif_id order by t.denumire`, [firmaA])).rows);
+  assert.equal(cost.length, 2);
+  assert.equal(Number(cost[0].suma), 80);
+  assert.equal(Number(cost[0].cantitate), 2);
+  assert.equal(Number(cost[1].kg), 50);
+  assert.equal(Number(cost[1].suma), 100);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

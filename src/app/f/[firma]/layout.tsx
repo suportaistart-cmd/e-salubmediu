@@ -16,6 +16,7 @@ export default async function LayoutFirma({ children, params }: { children: Reac
           ["/declaratie", "Declarația de impunere"],
           ["/puncte", "Puncte de lucru"],
           ["/contracte", "Contracte și colectori"],
+          ["/tarife", "Tarife"],
           ["/obligatii", "Alte obligații"],
           ["/dosar", "Dosar de control"],
           ["/membri", "Utilizatori"],

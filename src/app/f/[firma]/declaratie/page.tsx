@@ -5,7 +5,7 @@ import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { calculeaza, genereaza } from "./actions";
 import { FormDecizie, FormDepusa, FormPlata, FormPlataDeclaratie, FormScan } from "./forms";
 
-type Categorie = { categorie: string; procent?: number; kg_norma?: number; kg_documentat?: number; sursa_compozitie?: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
+type Categorie = { categorie: string; procent?: number; kg_norma?: number; kg_documentat?: number; sursa_compozitie?: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; sursa_tarif?: string; tarif_firma_id?: string | null; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
 type Modificare = { indicator: string; unitate: string; inainte: number; acum: number; document_id: string | null };
 const numeFractie = (c: string) => (c === "reciclabile" ? "Reciclabile" : c === "biodegradabile" ? "Biodegradabile" : "Reziduale");
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
@@ -83,12 +83,12 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                           <td className="px-2 py-2 tabular-nums">{kg(c.kg_pe_tomberon)}</td>
                           <td className="px-2 py-2 tabular-nums">{lei(c.pret_tomberon)}</td>
                           <td className="px-2 py-2 tabular-nums">{Number(c.nr_tomberoane).toLocaleString("ro-RO")}</td>
-                          <td className="px-2 py-2 tabular-nums">{lei(c.tarif_lei_m3)}</td>
+                          <td className="px-2 py-2 tabular-nums" title={c.sursa_tarif}>{lei(c.tarif_lei_m3)}{c.tarif_firma_id ? <span className="block text-xs text-green-800">tariful firmei</span> : <span className="block text-xs text-stone-500">tarif UAT</span>}</td>
                           <td className="px-2 py-2 tabular-nums">{lei(c.suma)}</td>
                         </tr>
                       ))}
                     </Tabel>
-                    <p className="mt-1 text-xs text-stone-500">Fiecare fracție = cantitatea după normă × ponderea ei (sursa: {det.categorii[0]?.sursa_compozitie ?? "—"}); predările documentate o pot doar crește, iar ce crește la reciclabile sau bio scade din reziduale. Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA. Tomberonul se alege la punctul de lucru.</p>
+                    <p className="mt-1 text-xs text-stone-500">Fiecare fracție = cantitatea după normă × ponderea ei (sursa: {det.categorii[0]?.sursa_compozitie ?? "—"}); predările documentate o pot doar crește, iar ce crește la reciclabile sau bio scade din reziduale. Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA: cele introduse de firmă la „Tarife”; unde firma nu are tariful ei, tariful UAT-ului. Tomberonul se alege la punctul de lucru.</p>
                   </div>
                 ) : <>
                 <div className="flex justify-between"><dt>Cantitate taxabilă</dt><dd className="tabular-nums">{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "t" : "m³"}{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}</dd></div>
