@@ -696,17 +696,42 @@ test('încadrarea pe activitate și clasă de mărime (Anexa 5 ADI): volum de re
   r = await ref();
   assert.equal(r.clasa, 'mare');
   assert.equal(Number(r.rez_mc), Math.round(0.24 * 3 * 30.31 * 1.5 * 10000) / 10000);
-  // comerț: 80 mp și 10 angajați = mijlocie; 300 mp = mare
-  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'comert_amanunt', suprafata_mp = 80, nr_angajati = 10 where id = $1`, [p]));
+  // comerț: clasa după oameni, nu după mp: 10 angajați = mijlocie; 30 angajați = mare
+  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'comert_amanunt', nr_angajati = 10 where id = $1`, [p]));
   assert.equal((await ref()).clasa, 'mijlocie');
-  await ca(A, (q) => q(`update puncte_lucru set suprafata_mp = 300 where id = $1`, [p]));
+  await ca(A, (q) => q(`update puncte_lucru set nr_angajati = 30 where id = $1`, [p]));
   assert.equal((await ref()).cod, '7.3');
+  // service auto: peste 10 angajați, proporțional cu angajații: 25 angajați = 14.2 × 2,5
+  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'service_auto', nr_angajati = 25 where id = $1`, [p]));
+  r = await ref();
+  assert.equal(r.cod, '14.2');
+  assert.equal(Number(r.factor), 2.5);
+  // catering după porții pe zi: 200 porții = mijlocie, volumele restaurantului mijlociu
+  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'catering', valoare_activitate = 200 where id = $1`, [p]));
+  r = await ref();
+  assert.equal(r.cod, 'CAT.2');
+  assert.equal(Number(r.rez_mc), 14.5488);
   // alte activități: peste 20 de angajați (producție, cercetare, unități militare) = clasa mare 11.3, 1,1 × 4 × 4,33
-  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'birou', suprafata_mp = 500, nr_angajati = 120 where id = $1`, [p]));
+  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'birou', nr_angajati = 120 where id = $1`, [p]));
   r = await ref();
   assert.equal(r.cod, '11.3');
   assert.equal(Number(r.rez_mc), 19.052);
   await assert.rejects(ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'inexistenta' where id = $1`, [p])), /necunoscută/);
+  // încadrare automată după CAEN: 5621 (catering) → catering; 4782 are alt sens în Rev.2 și Rev.3 → firma alege
+  const pc = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, cod_caen) values ($1, 'Catering', 'Str. 12', $2, '5621') returning id, activitate_adi`,
+    [firmaA, uatId])).rows[0]);
+  assert.equal(pc.activitate_adi, 'catering');
+  // codul CAEN schimbat, activitatea nealeasă de firmă: se reîncadrează (Rev.3 9531 = service auto)
+  assert.equal((await ca(A, async (q) => (await q(`update puncte_lucru set cod_caen = '9531' where id = $1 returning activitate_adi`, [pc.id])).rows[0])).activitate_adi, 'service_auto');
+  // firma alege altă activitate pentru același cod: rămâne alegerea ei
+  assert.equal((await ca(A, async (q) => (await q(`update puncte_lucru set activitate_adi = 'piese_auto' where id = $1 returning activitate_adi`, [pc.id])).rows[0])).activitate_adi, 'piese_auto');
+  const amb = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, cod_caen) values ($1, 'Magazin auto', 'Str. 13', $2, '4782') returning activitate_adi`,
+    [firmaA, uatId])).rows[0]);
+  assert.equal(amb.activitate_adi, null);
+  assert.equal(await ca(A, async (q) => (await q(`select activitate_din_caen('6210') a`)).rows[0].a), 'birou');
+  assert.equal(await ca(A, async (q) => (await q(`select count(*)::int n from caen_activitate where principal`)).rows[0].n), 1266);
   // izolare: B nu vede punctul lui A, deci nici referința
   assert.equal((await ca(B, async (q) => (await q('select * from referinta_punct($1)', [p])).rows)).length, 0);
 });

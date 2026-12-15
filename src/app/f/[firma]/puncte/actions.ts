@@ -71,7 +71,6 @@ export async function salveazaIncadrare(firmaId: string, punctId: string, _: Sta
     .update({
       activitate_adi: String(form.get("activitate_adi") ?? "") || null,
       valoare_activitate: nr("valoare_activitate"),
-      suprafata_mp: nr("suprafata_mp"),
       nr_angajati: nr("nr_angajati") == null ? null : Math.round(nr("nr_angajati")!),
     })
     .eq("id", punctId);
