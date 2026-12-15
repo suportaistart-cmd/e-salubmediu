@@ -618,6 +618,47 @@ test('tarifele firmei pe tip de deșeu: introduse de firmă cu document, folosit
   assert.equal(Number(cost[1].suma), 100);
 });
 
+test('tomberoane bifate lunar: volum × containere × ridicări × tariful firmei; izolate pe firmă', async () => {
+  const murfatlar = (await sql(`select id from uat where denumire = 'Murfatlar'`)).rows[0].id;
+  const punct = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, profil_id) values ($1, 'Murfatlar 3', 'Str. 10', $2,
+       (select id from profiluri_activitate where cod = 'magazin')) returning id`, [firmaA, murfatlar])).rows[0].id);
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare)
+    values ($1, $2, 2027, (select id from indicatori where cod = 'angajat'), 10)`, [firmaA, punct]));
+  const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'factura', 'x/f', 'h-f', $2) returning id`, [firmaA, A])).rows[0].id;
+  const tarif = (q, v) => q(`insert into tarife_firma (firma_id, categorie, denumire, coduri_deseuri, unitate, tarif, densitate_kg_m3, valabil_de_la, valabil_pana_la, sursa, document_id)
+    values ($1, $2, $3, coalesce($4, '{}'::text[]), $5, $6, $7, '2027-01-01', $8, 'Factura 1', $9) returning id`,
+    [firmaA, v.categorie ?? null, v.denumire ?? null, v.coduri ?? null, v.unitate, v.tarif, v.densitate ?? null, v.pana ?? null, doc]);
+  const rez = await ca(A, async (q) => (await tarif(q, { categorie: 'reziduale', unitate: 'm3', tarif: 269, pana: '2027-06-30' })).rows[0].id);
+  const rec = await ca(A, async (q) => (await tarif(q, { categorie: 'reciclabile', unitate: 'tona', tarif: 1000 })).rows[0].id);
+  const ins = (q, firma, t, luna = '2027-03-01') => q(
+    `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, volum_l, nr_containere, frecventa, nr_ridicari)
+     values ($1, $2, $3, $4, 240, 2, 'de 2 ori pe săptămână', 9) returning *`, [firma, punct, luna, t]);
+  // 240 l × 2 × 9 = 4,32 m³ × 269 lei = 1162,08 lei; 4,32 × 350 kg/m³ = 1512 kg
+  const r = await ca(A, async (q) => (await ins(q, firmaA, rez)).rows[0]);
+  assert.equal(Number(r.mc), 4.32);
+  assert.equal(Number(r.valoare), 1162.08);
+  assert.equal(Number(r.kg), 1512);
+  // lei/t: 4,32 m³ × 150 kg/m³ = 648 kg × 1000 lei/t = 648 lei
+  const r2 = await ca(A, async (q) => (await ins(q, firmaA, rec)).rows[0]);
+  assert.equal(Number(r2.densitate_kg_m3), 150);
+  assert.equal(Number(r2.valoare), 648);
+  // corelarea cu specificul activității: norma lunară pe fracție (803 kg/an după indicatori) e un minim
+  await ca(A, (q) => q('select calculeaza_estimare($1, 2027)', [punct]));
+  const cor = Object.fromEntries((await ca(A, async (q) => (await q(`select * from corelare_tomberoane($1, '2027-03-01')`, [firmaA])).rows))
+    .filter((x) => x.punct_lucru_id === punct).map((x) => [x.categorie, x]));
+  assert.equal(Number(cor.reziduale.kg_norma_luna), 6.68);
+  assert.equal(cor.reziduale.sub_norma, false);
+  assert.equal(Number(cor.biodegradabile.kg_bifat), 0);
+  assert.equal(cor.biodegradabile.sub_norma, true);
+  // tariful expirat în luna aleasă: refuzat
+  await assert.rejects(ca(A, (q) => ins(q, firmaA, rez, '2027-08-01')), /nu e valabil/);
+  // izolare: B nu scrie la A și nu vede; operatorul nu vede valorile în lei
+  await assert.rejects(ca(B, (q) => ins(q, firmaA, rez)));
+  assert.equal(await ca(B, async (q) => (await q(`select count(*)::int n from tomberoane_lunare`)).rows[0].n), 0);
+  assert.equal(await ca(opA, async (q) => (await q(`select count(*)::int n from tomberoane_lunare`)).rows[0].n), 0);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

@@ -1,0 +1,89 @@
+import Link from "next/link";
+import { contextFirma } from "@/lib/firma";
+import { kg, lei } from "@/lib/format";
+import { Card, Tabel, Titlu } from "@/components/ui";
+import { FormTomberoane } from "./form-tomberoane";
+import { stergeTomberoane } from "./actions";
+
+const numeTip: Record<string, string> = { reziduale: "Reziduale", reciclabile: "Reciclabile", biodegradabile: "Biodegradabile" };
+
+export default async function Tomberoane({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ luna?: string }> }) {
+  const { firma } = await params;
+  const q = (await searchParams).luna;
+  const luna = q && /^\d{4}-\d{2}$/.test(q) ? q : new Date().toISOString().slice(0, 7);
+  const { sb } = await contextFirma(firma);
+  const [{ data: randuri }, { data: puncte }, { data: tarife }, { data: corelare }] = await Promise.all([
+    sb.from("tomberoane_lunare").select("*, puncte_lucru(denumire), tarife_firma(categorie, denumire)").eq("firma_id", firma).eq("luna", `${luna}-01`).order("adaugat_la"),
+    sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma),
+    sb.from("tarife_firma").select("id, categorie, denumire, tarif, unitate, valabil_de_la, puncte_lucru(denumire)").eq("firma_id", firma).order("valabil_de_la", { ascending: false }),
+    sb.rpc("corelare_tomberoane", { p_firma: firma, p_luna: `${luna}-01` }),
+  ]);
+  type C = { punct_lucru_id: string; categorie: string; kg_bifat: number; kg_norma_luna: number | null; sub_norma: boolean | null };
+  const numePunct = new Map((puncte ?? []).map((x) => [x.id, x.denumire]));
+  const cor = (corelare ?? []) as C[];
+  type R = { id: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; tarif: number; unitate: string;
+    densitate_kg_m3: number; mc: number; kg: number; valoare: number; puncte_lucru: { denumire: string } | null;
+    tarife_firma: { categorie: string | null; denumire: string | null } | null };
+  type T = { id: string; categorie: string | null; denumire: string | null; tarif: number; unitate: string; valabil_de_la: string; puncte_lucru: { denumire: string } | null };
+  const optiuni = ((tarife ?? []) as unknown as T[]).map((t) => ({
+    id: t.id,
+    nume: `${t.categorie ? numeTip[t.categorie] : t.denumire}: ${lei(t.tarif)}/${t.unitate === "tona" ? "t" : "m³"}${t.puncte_lucru ? ` (${t.puncte_lucru.denumire})` : ""}, din ${t.valabil_de_la.slice(0, 7)}`,
+  }));
+  const rs = (randuri ?? []) as unknown as R[];
+  const total = rs.reduce((s, r) => s + Number(r.valoare), 0);
+  const [a, m] = luna.split("-").map(Number);
+  const alta = (d: number) => { const x = new Date(a, m - 1 + d, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; };
+
+  return (
+    <>
+      <Titlu titlu="Tomberoane pe lună" subtitlu="Bifează lunar ce containere ai predat și cât de des s-au ridicat. Platforma calculează valoarea în lei după tariful tău." />
+      <div className="space-y-5">
+        <Card titlu={`Luna ${luna}`} actiune={<span className="flex gap-3 text-sm"><Link className="text-green-800 underline" href={`?luna=${alta(-1)}`}>‹ luna anterioară</Link><Link className="text-green-800 underline" href={`?luna=${alta(1)}`}>luna următoare ›</Link></span>}>
+          {rs.length === 0 ? <p className="text-sm text-stone-600">Nimic bifat pentru această lună.</p> : (
+            <Tabel cap={["Punct", "Tip de deșeu", "Container", "Frecvență", "Ridicări", "m³", "kg", "Tarif", "Valoare", ""]}>
+              {rs.map((r) => (
+                <tr key={r.id}>
+                  <td className="px-2 py-2">{r.puncte_lucru?.denumire}</td>
+                  <td className="px-2 py-2">{r.tarife_firma?.categorie ? numeTip[r.tarife_firma.categorie] : r.tarife_firma?.denumire}</td>
+                  <td className="px-2 py-2">{r.nr_containere} × {r.volum_l} l</td>
+                  <td className="px-2 py-2">{r.frecventa}</td>
+                  <td className="px-2 py-2 tabular-nums">{r.nr_ridicari}</td>
+                  <td className="px-2 py-2 tabular-nums">{Number(r.mc).toLocaleString("ro-RO")}</td>
+                  <td className="px-2 py-2 tabular-nums" title={`${r.densitate_kg_m3} kg/m³`}>{kg(r.kg)}</td>
+                  <td className="px-2 py-2 tabular-nums">{lei(r.tarif)}/{r.unitate === "tona" ? "t" : "m³"}</td>
+                  <td className="px-2 py-2 tabular-nums font-medium">{lei(r.valoare)}</td>
+                  <td className="px-2 py-2"><form action={stergeTomberoane.bind(null, firma, r.id)}><button className="text-xs text-red-700 underline">Șterge</button></form></td>
+                </tr>
+              ))}
+              <tr><td colSpan={8} className="px-2 py-2 text-right font-medium">Total lună</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(total)}</td><td /></tr>
+            </Tabel>
+          )}
+          <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = m³ × tarif (la lei/t: m³ × densitate / 1000 × tarif). Tarife fără TVA.</p>
+        </Card>
+        {cor.length > 0 && (
+          <Card titlu="Corelarea cu specificul activității">
+            <Tabel cap={["Punct", "Fracție", "kg bifate în lună", "Minim după normă (pe lună)", ""]}>
+              {cor.map((c) => (
+                <tr key={c.punct_lucru_id + c.categorie}>
+                  <td className="px-2 py-2">{numePunct.get(c.punct_lucru_id)}</td>
+                  <td className="px-2 py-2">{numeTip[c.categorie]}</td>
+                  <td className="px-2 py-2 tabular-nums">{kg(c.kg_bifat)}</td>
+                  <td className="px-2 py-2 tabular-nums">{c.kg_norma_luna != null ? kg(c.kg_norma_luna) : "—"}</td>
+                  <td className="px-2 py-2">{c.kg_norma_luna == null ? <span className="text-xs text-stone-500">calculează declarația anului</span>
+                    : c.sub_norma ? <span className="rounded bg-red-100 px-1 text-xs text-red-900">sub normă</span>
+                    : <span className="text-xs text-green-800">în regulă</span>}</td>
+                </tr>
+              ))}
+            </Tabel>
+            <p className="mt-2 text-xs text-stone-500">Minimul = cantitatea pe fracție după indicatorii punctului de lucru și norma UAT (din declarația calculată pe anul {a}), împărțită la 12. kg bifate = m³ × densitatea fracției.</p>
+          </Card>
+        )}
+        <Card titlu="Adaugă">
+          {optiuni.length === 0
+            ? <p className="text-sm text-stone-600">Introdu întâi tarifele firmei la <Link className="text-green-800 underline" href={`/f/${firma}/tarife`}>Tarife</Link>.</p>
+            : <FormTomberoane firmaId={firma} luna={luna} puncte={puncte ?? []} tarife={optiuni} />}
+        </Card>
+      </div>
+    </>
+  );
+}
