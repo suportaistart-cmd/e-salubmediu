@@ -16,17 +16,17 @@ export default async function DeclaratieTomberoane({ params, searchParams }: { p
   const { data: p } = await sb.from("puncte_lucru").select("id, denumire, adresa, cod_caen, uat(denumire)").eq("firma_id", firma).eq("id", q.punct ?? "").maybeSingle();
   if (!p) notFound();
   const [{ data: randuri }, { data: indicatori }, { data: contracte }] = await Promise.all([
-    sb.from("tomberoane_lunare").select("luna, volum_l, nr_containere, frecventa, nr_ridicari, mc, tarife_firma(categorie)")
+    sb.from("tomberoane_lunare").select("luna, volum_l, nr_containere, frecventa, nr_ridicari, mc, fractie")
       .eq("punct_lucru_id", p.id).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
     sb.from("valori_indicatori").select("valoare, indicatori(cod)").eq("punct_lucru_id", p.id).eq("an", an),
     sb.from("contracte").select("numar, data, coduri_deseuri, colectori(denumire)").eq("firma_id", firma).eq("tip", "colector_separat"),
   ]);
-  type R = { luna: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; mc: number; tarife_firma: { categorie: string | null } | null };
-  const rs = ((randuri ?? []) as unknown as R[]).filter((r) => r.tarife_firma?.categorie);
-  const celula = (luna: number, fr: string) => rs.filter((r) => Number(r.luna.slice(5, 7)) === luna + 1 && r.tarife_firma?.categorie === fr);
+  type R = { luna: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; mc: number; fractie: string | null };
+  const rs = ((randuri ?? []) as unknown as R[]).filter((r) => r.fractie);
+  const celula = (luna: number, fr: string) => rs.filter((r) => Number(r.luna.slice(5, 7)) === luna + 1 && r.fractie === fr);
   const m3 = (l: number) => (l / 1000).toLocaleString("ro-RO");
-  const totalMc = (fr: string) => rs.filter((r) => r.tarife_firma?.categorie === fr).reduce((s, r) => s + Number(r.mc), 0);
-  const frecvente = (fr: string) => [...new Set(rs.filter((r) => r.tarife_firma?.categorie === fr).map((r) => `${r.frecventa} (${r.nr_ridicari} ridicări/lună)`))].join("; ") || "—";
+  const totalMc = (fr: string) => rs.filter((r) => r.fractie === fr).reduce((s, r) => s + Number(r.mc), 0);
+  const frecvente = (fr: string) => [...new Set(rs.filter((r) => r.fractie === fr).map((r) => `${r.frecventa} (${r.nr_ridicari} ridicări/lună)`))].join("; ") || "—";
   const ind = (cod: string) => (indicatori as unknown as { valoare: number; indicatori: { cod: string } }[] | null)?.find((i) => i.indicatori.cod === cod)?.valoare;
   const ang = ind("angajat");
   const mp10 = ind("mp10");

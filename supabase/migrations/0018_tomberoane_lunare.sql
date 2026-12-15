@@ -10,17 +10,26 @@ create table tomberoane_lunare (
   punct_lucru_id uuid not null references puncte_lucru (id) on delete cascade,
   luna date not null check (luna = date_trunc('month', luna)::date),
   tarif_id uuid not null references tarife_firma (id),
+  -- Fracția colectată (pe formularul UAT: rezidual, reciclabil, biodeșeu). HAG 34 ADI Dobrogea are 2 categorii de
+  -- taxă: reciclabile (hârtie, metal, plastic, sticlă) și reziduale inclusiv biodeșeuri; biodeșeul se colectează
+  -- separat, dar se plătește cu tariful rezidualelor. Null la alte tipuri de deșeu.
+  fractie categorie_tomberon,
   volum_l int not null check (volum_l > 0),
   nr_containere int not null default 1 check (nr_containere > 0),
   frecventa text not null check (length(trim(frecventa)) > 0),   -- ex. „de 2 ori pe săptămână”
   nr_ridicari int not null check (nr_ridicari > 0),
+  -- Separare incorectă constatată pe luna și fracția respectivă: taxa e de 2 ori tariful
+  -- (HAG 34 ADI Dobrogea, cu trimitere la art. 52 alin. (6) din Legea 101/2006; cerut de Cristi, 15.12.2026).
+  -- Platforma nu decide singură: firma bifează când i s-a constatat.
+  separare_incorecta boolean not null default false,
   -- calculate la salvare
   tarif numeric(12, 2) not null,
   unitate unitate_tarif not null,
   densitate_kg_m3 numeric(8, 2) not null,
   mc numeric(12, 4) not null,
   kg numeric(12, 2) not null,
-  valoare numeric(12, 2) not null,
+  valoare_separare_corecta numeric(12, 2) not null,
+  valoare numeric(12, 2) not null,                               -- cea aplicată (× 2 la separare incorectă)
   adaugat_de uuid references utilizatori (id) default auth.uid(),
   adaugat_la timestamptz not null default now()
 );
@@ -44,17 +53,23 @@ begin
   if v_t.punct_lucru_id is not null and v_t.punct_lucru_id <> new.punct_lucru_id then
     raise exception 'Tariful e al altui punct de lucru.';
   end if;
+  new.fractie := coalesce(new.fractie, v_t.categorie);
+  if v_t.categorie is null and new.fractie is not null then raise exception 'Alt tip de deșeu nu e o fracție a declarației.'; end if;
+  if v_t.categorie is not null and new.fractie <> v_t.categorie
+     and not (v_t.categorie = 'reziduale' and new.fractie = 'biodegradabile') then
+    raise exception 'Tariful ales nu e al acestei fracții.';
+  end if;
   v_sf := (new.luna + interval '1 month' - interval '1 day')::date;
   if v_t.valabil_de_la > v_sf or (v_t.valabil_pana_la is not null and v_t.valabil_pana_la < new.luna) then
     raise exception 'Tariful nu e valabil în luna aleasă.';
   end if;
   -- Densitatea: a tipului de deșeu adăugat de firmă; la fracții, cea a UAT-ului (SMID); altfel tabelul densităților.
   v_dens := v_t.densitate_kg_m3;
-  if v_dens is null and v_t.categorie is not null then
+  if v_dens is null and new.fractie is not null then
     v_s := public.sablon_valabil(v_p.uat_id, extract(year from new.luna)::int);
     select tc.densitate_kg_m3 into v_dens from public.tarife_categorii tc
-      where tc.sablon_uat_id = v_s.id and tc.categorie = v_t.categorie;
-    v_dens := coalesce(v_dens, public.densitate_cod(case v_t.categorie when 'reciclabile' then '15 01 06'
+      where tc.sablon_uat_id = v_s.id and tc.categorie = new.fractie;
+    v_dens := coalesce(v_dens, public.densitate_cod(case new.fractie when 'reciclabile' then '15 01 06'
                                                       when 'biodegradabile' then '20 01 08' else '20 03 01' end));
   end if;
   if v_dens is null then
@@ -66,8 +81,9 @@ begin
   new.densitate_kg_m3 := round(v_dens, 2);
   new.mc := round(new.volum_l / 1000.0 * new.nr_containere * new.nr_ridicari, 4);
   new.kg := round(new.mc * new.densitate_kg_m3, 2);
-  new.valoare := round(case when v_t.unitate = 'tona' then new.mc * new.densitate_kg_m3 / 1000 * v_t.tarif
-                            else new.mc * v_t.tarif end, 2);
+  new.valoare_separare_corecta := round(case when v_t.unitate = 'tona' then new.mc * new.densitate_kg_m3 / 1000 * v_t.tarif
+                                             else new.mc * v_t.tarif end, 2);
+  new.valoare := new.valoare_separare_corecta * case when new.separare_incorecta then 2 else 1 end;
   return new;
 end $$;
 create trigger calcul before insert or update on tomberoane_lunare for each row execute function public.trg_tomberoane_lunare();
@@ -89,9 +105,9 @@ language sql stable security invoker set search_path = '' as $$
     from e, jsonb_array_elements(coalesce(e.detaliu -> 'categorii', '[]')) c
     where c ? 'kg_norma'
   ), b as (
-    select t.punct_lucru_id, f.categorie, sum(t.kg) kg
-    from public.tomberoane_lunare t join public.tarife_firma f on f.id = t.tarif_id
-    where t.firma_id = p_firma and t.luna = date_trunc('month', p_luna)::date and f.categorie is not null
+    select t.punct_lucru_id, t.fractie categorie, sum(t.kg) kg
+    from public.tomberoane_lunare t
+    where t.firma_id = p_firma and t.luna = date_trunc('month', p_luna)::date and t.fractie is not null
     group by 1, 2
   )
   select coalesce(n.punct_lucru_id, b.punct_lucru_id), coalesce(n.categorie, b.categorie),

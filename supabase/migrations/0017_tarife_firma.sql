@@ -202,6 +202,7 @@ begin
 
     -- Tariful folosit pe fiecare fracție: cel introdus de firmă (din contractul sau factura ei; cel al punctului
     -- de lucru înaintea celui pe toată firma), altfel tariful UAT-ului pe fracție, altfel tariful unic al UAT-ului.
+    -- Biodeșeurile fără tarif propriu iau tariful rezidualelor al firmei (HAG 34 ADI Dobrogea: reziduale inclusiv bio).
     for v_t in select k.categorie, tc.densitate_kg_m3,
                       coalesce(tf.unitate, case when tc.id is not null then 'm3'::public.unitate_tarif else v_s.unitate_tarif end) unitate,
                       coalesce(tf.tarif, tc.lei_m3, v_s.tarif) tarif,
@@ -211,11 +212,12 @@ begin
                left join public.tarife_categorii tc on tc.sablon_uat_id = v_s.id and tc.categorie = k.categorie
                left join lateral (
                  select x.* from public.tarife_firma x
-                 where x.firma_id = v_p.firma_id and x.categorie = k.categorie
+                 where x.firma_id = v_p.firma_id
+                   and (x.categorie = k.categorie or (k.categorie = 'biodegradabile' and x.categorie = 'reziduale'))
                    and (x.punct_lucru_id is null or x.punct_lucru_id = p_punct)
                    and x.valabil_de_la <= make_date(p_an, 12, 31)
                    and (x.valabil_pana_la is null or x.valabil_pana_la >= make_date(p_an, 1, 1))
-                 order by (x.punct_lucru_id is null), x.valabil_de_la desc, x.adaugat_la desc limit 1) tf on true
+                 order by (x.categorie <> k.categorie), (x.punct_lucru_id is null), x.valabil_de_la desc, x.adaugat_la desc limit 1) tf on true
                order by k.categorie loop
       v_kg_cat := case v_t.categorie when 'reciclabile' then v_kg_rec when 'biodegradabile' then v_kg_bio else v_kg_rez end;
       v_doc_cat := case v_t.categorie when 'reciclabile' then v_doc_rec when 'biodegradabile' then v_doc_bio else v_doc_rez end;

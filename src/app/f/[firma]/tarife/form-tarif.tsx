@@ -12,11 +12,11 @@ export function FormTarif(p: {
   const [tip, setTip] = useState("reziduale");
   return (
     <form action={actiune} className="grid gap-4 md:grid-cols-2">
-      <Camp eticheta="Tipul de deșeu" ajutor="Cele 3 fracții intră în declarația de impunere. „Alt tip” e pentru orice deșeu predat altui colector, pe codurile lui.">
+      <Camp eticheta="Tipul de deșeu" ajutor="Categoriile de taxă din HAG 34 ADI Dobrogea: reciclabile și reziduale inclusiv biodeșeuri. „Alt tip” e pentru orice deșeu predat altui colector, pe codurile lui.">
         <select name="tip" value={tip} onChange={(e) => setTip(e.target.value)} className={inputCls}>
-          <option value="reziduale">Reziduale</option>
-          <option value="reciclabile">Reciclabile</option>
-          <option value="biodegradabile">Biodegradabile</option>
+          <option value="reziduale">Reziduale, inclusiv biodeșeuri</option>
+          <option value="reciclabile">Reciclabile (hârtie, metal, plastic, sticlă)</option>
+          <option value="biodegradabile">Biodeșeuri, doar dacă au tarif separat</option>
           <option value="alt">Alt tip de deșeu (îl adaug eu)</option>
         </select>
       </Camp>

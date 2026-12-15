@@ -5,7 +5,7 @@ import { Card, Tabel, Titlu } from "@/components/ui";
 import { FormTomberoane } from "./form-tomberoane";
 import { stergeTomberoane } from "./actions";
 
-const numeTip: Record<string, string> = { reziduale: "Reziduale", reciclabile: "Reciclabile", biodegradabile: "Biodegradabile" };
+const numeTip: Record<string, string> = { reziduale: "Reziduale", reciclabile: "Reciclabile", biodegradabile: "Biodeșeuri" };
 
 export default async function Tomberoane({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ luna?: string }> }) {
   const { firma } = await params;
@@ -13,7 +13,7 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
   const luna = q && /^\d{4}-\d{2}$/.test(q) ? q : new Date().toISOString().slice(0, 7);
   const { sb } = await contextFirma(firma);
   const [{ data: randuri }, { data: puncte }, { data: tarife }, { data: corelare }] = await Promise.all([
-    sb.from("tomberoane_lunare").select("*, puncte_lucru(denumire), tarife_firma(categorie, denumire)").eq("firma_id", firma).eq("luna", `${luna}-01`).order("adaugat_la"),
+    sb.from("tomberoane_lunare").select("*, puncte_lucru(denumire), tarife_firma(denumire)").eq("firma_id", firma).eq("luna", `${luna}-01`).order("adaugat_la"),
     sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma),
     sb.from("tarife_firma").select("id, categorie, denumire, tarif, unitate, valabil_de_la, puncte_lucru(denumire)").eq("firma_id", firma).order("valabil_de_la", { ascending: false }),
     sb.rpc("corelare_tomberoane", { p_firma: firma, p_luna: `${luna}-01` }),
@@ -22,15 +22,18 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
   const numePunct = new Map((puncte ?? []).map((x) => [x.id, x.denumire]));
   const cor = (corelare ?? []) as C[];
   type R = { id: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; tarif: number; unitate: string;
-    densitate_kg_m3: number; mc: number; kg: number; valoare: number; puncte_lucru: { denumire: string } | null;
-    tarife_firma: { categorie: string | null; denumire: string | null } | null };
+    densitate_kg_m3: number; mc: number; kg: number; valoare: number; valoare_separare_corecta: number; separare_incorecta: boolean; puncte_lucru: { denumire: string } | null;
+    fractie: string | null; tarife_firma: { denumire: string | null } | null };
   type T = { id: string; categorie: string | null; denumire: string | null; tarif: number; unitate: string; valabil_de_la: string; puncte_lucru: { denumire: string } | null };
-  const optiuni = ((tarife ?? []) as unknown as T[]).map((t) => ({
-    id: t.id,
-    nume: `${t.categorie ? numeTip[t.categorie] : t.denumire}: ${lei(t.tarif)}/${t.unitate === "tona" ? "t" : "m³"}${t.puncte_lucru ? ` (${t.puncte_lucru.denumire})` : ""}, din ${t.valabil_de_la.slice(0, 7)}`,
-  }));
+  const descriere = (t: T) => `${lei(t.tarif)}/${t.unitate === "tona" ? "t" : "m³"}${t.puncte_lucru ? ` (${t.puncte_lucru.denumire})` : ""}, din ${t.valabil_de_la.slice(0, 7)}`;
+  // HAG 34 ADI Dobrogea: biodeșeul se colectează separat, dar se plătește cu tariful rezidualelor.
+  const optiuni = ((tarife ?? []) as unknown as T[]).flatMap((t) => [
+    { id: t.id, nume: `${t.categorie ? numeTip[t.categorie] : t.denumire}: ${descriere(t)}` },
+    ...(t.categorie === "reziduale" ? [{ id: `${t.id}|biodegradabile`, nume: `Biodeșeuri, cu tariful rezidualelor: ${descriere(t)}` }] : []),
+  ]);
   const rs = (randuri ?? []) as unknown as R[];
   const total = rs.reduce((s, r) => s + Number(r.valoare), 0);
+  const totalCorect = rs.reduce((s, r) => s + Number(r.valoare_separare_corecta), 0);
   const [a, m] = luna.split("-").map(Number);
   const alta = (d: number) => { const x = new Date(a, m - 1 + d, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; };
 
@@ -40,27 +43,28 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
       <div className="space-y-5">
         <Card titlu={`Luna ${luna}`} actiune={<span className="flex gap-3 text-sm"><Link className="text-green-800 underline" href={`?luna=${alta(-1)}`}>‹ luna anterioară</Link><Link className="text-green-800 underline" href={`?luna=${alta(1)}`}>luna următoare ›</Link></span>}>
           {rs.length === 0 ? <p className="text-sm text-stone-600">Nimic bifat pentru această lună.</p> : (
-            <Tabel cap={["Punct", "Tip de deșeu", "Container", "Frecvență", "Ridicări", "m³", "kg", "Tarif", "Valoare", ""]}>
+            <Tabel cap={["Punct", "Tip de deșeu", "Container", "Frecvență", "Ridicări", "m³", "kg", "Tarif", "Separare corectă", "Separare incorectă (2 ×)", ""]}>
               {rs.map((r) => (
                 <tr key={r.id}>
                   <td className="px-2 py-2">{r.puncte_lucru?.denumire}</td>
-                  <td className="px-2 py-2">{r.tarife_firma?.categorie ? numeTip[r.tarife_firma.categorie] : r.tarife_firma?.denumire}</td>
+                  <td className="px-2 py-2">{r.fractie ? numeTip[r.fractie] : r.tarife_firma?.denumire}</td>
                   <td className="px-2 py-2">{r.nr_containere} × {r.volum_l} l</td>
                   <td className="px-2 py-2">{r.frecventa}</td>
                   <td className="px-2 py-2 tabular-nums">{r.nr_ridicari}</td>
                   <td className="px-2 py-2 tabular-nums">{Number(r.mc).toLocaleString("ro-RO")}</td>
                   <td className="px-2 py-2 tabular-nums" title={`${r.densitate_kg_m3} kg/m³`}>{kg(r.kg)}</td>
                   <td className="px-2 py-2 tabular-nums">{lei(r.tarif)}/{r.unitate === "tona" ? "t" : "m³"}</td>
-                  <td className="px-2 py-2 tabular-nums font-medium">{lei(r.valoare)}</td>
+                  <td className={`px-2 py-2 tabular-nums ${r.separare_incorecta ? "text-stone-400" : "font-medium"}`}>{lei(r.valoare_separare_corecta)}</td>
+                  <td className={`px-2 py-2 tabular-nums ${r.separare_incorecta ? "font-medium text-red-800" : "text-stone-400"}`}>{lei(Number(r.valoare_separare_corecta) * 2)}{r.separare_incorecta && <span className="block text-xs">constatată</span>}</td>
                   <td className="px-2 py-2"><form action={stergeTomberoane.bind(null, firma, r.id)}><button className="text-xs text-red-700 underline">Șterge</button></form></td>
                 </tr>
               ))}
-              <tr><td colSpan={8} className="px-2 py-2 text-right font-medium">Total lună</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(total)}</td><td /></tr>
+              <tr><td colSpan={8} className="px-2 py-2 text-right font-medium">Total lună{total !== totalCorect && ` (de plată ${lei(total)})`}</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(totalCorect)}</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(totalCorect * 2)}</td><td /></tr>
             </Tabel>
           )}
           <p className="mt-3 text-sm">Declarația de impunere pe formularul UAT (model Murfatlar, HCL 98/2026), pe anul {a}:{" "}
             {(puncte ?? []).map((x) => <Link key={x.id} className="mr-3 text-green-800 underline" href={`/f/${firma}/tomberoane/declaratie?punct=${x.id}&an=${a}`}>{x.denumire}</Link>)}</p>
-          <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = m³ × tarif (la lei/t: m³ × densitate / 1000 × tarif). Tarife fără TVA.</p>
+          <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = m³ × tarif (la lei/t: m³ × densitate / 1000 × tarif). La separare incorectă constatată, taxa e de 2 ori tariful (HAG 34 ADI Dobrogea, art. 52 alin. (6) din Legea 101/2006). Tarife fără TVA.</p>
         </Card>
         {cor.length > 0 && (
           <Card titlu="Corelarea cu specificul activității">

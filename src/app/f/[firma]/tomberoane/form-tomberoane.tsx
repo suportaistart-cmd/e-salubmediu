@@ -54,6 +54,10 @@ export function FormTomberoane(p: {
       <Camp eticheta="Ridicări în lună" ajutor="Se propune din frecvență; corectează dacă au fost altfel.">
         <input name="nr_ridicari" required inputMode="numeric" value={ridicari} onChange={(e) => setRidicari(e.target.value)} className={inputCls} />
       </Camp>
+      <label className="flex items-start gap-2 text-sm md:col-span-3">
+        <input type="checkbox" name="separare_incorecta" className="mt-1" />
+        <span>Separare incorectă constatată în această lună, pe acest tip de deșeu (taxa e de 2 ori tariful)</span>
+      </label>
       <div className="space-y-3 md:col-span-3">
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
         {stare.ok && <Mesaj tip="ok">{stare.ok}</Mesaj>}

@@ -592,8 +592,8 @@ test('tarifele firmei pe tip de deșeu: introduse de firmă cu document, folosit
   assert.equal(Number(cat.reciclabile.densitate_kg_m3), 150);
   assert.equal(cat.reciclabile.unitate_tarif, 'tona');
   assert.equal(Number(cat.reciclabile.tarif_lei_m3), 150);
-  // bio: firma nu are tarif, rămâne tariful UAT (269 lei/m³) și densitatea SMID
-  assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
+  // bio: firma nu are tarif separat, ia tariful rezidualelor al firmei (HAG 34: reziduale inclusiv bio); densitatea SMID
+  assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 300);
   assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
   const r2 = (x) => Math.round(x * 100) / 100;
   assert.equal(Number(cat.reziduale.suma), r2(Number(cat.reziduale.kg) / 350 * 300));
@@ -651,6 +651,21 @@ test('tomberoane bifate lunar: volum × containere × ridicări × tariful firme
   assert.equal(cor.reziduale.sub_norma, false);
   assert.equal(Number(cor.biodegradabile.kg_bifat), 0);
   assert.equal(cor.biodegradabile.sub_norma, true);
+  // separare incorectă constatată: de 2 ori tariful (269 → 538 lei/m³)
+  const r3 = await ca(A, async (q) => (await q(
+    `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, volum_l, nr_containere, frecventa, nr_ridicari, separare_incorecta)
+     values ($1, $2, '2027-04-01', $3, 1100, 1, 'o dată pe săptămână', 4, true) returning *`, [firmaA, punct, rez])).rows[0]);
+  assert.equal(Number(r3.valoare_separare_corecta), 1183.6);
+  assert.equal(Number(r3.valoare), 2367.2);
+  // biodeșeu colectat separat, plătit cu tariful rezidualelor
+  const r4 = await ca(A, async (q) => (await q(
+    `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, fractie, volum_l, nr_containere, frecventa, nr_ridicari)
+     values ($1, $2, '2027-04-01', $3, 'biodegradabile', 240, 1, 'o dată pe săptămână', 4) returning *`, [firmaA, punct, rez])).rows[0]);
+  assert.equal(Number(r4.densitate_kg_m3), 450);
+  assert.equal(Number(r4.valoare), Math.round(0.96 * 269 * 100) / 100);
+  await assert.rejects(ca(A, (q) => q(
+    `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, fractie, volum_l, nr_containere, frecventa, nr_ridicari)
+     values ($1, $2, '2027-04-01', $3, 'biodegradabile', 240, 1, 'x', 4)`, [firmaA, punct, rec])), /nu e al acestei fracții/);
   // tariful expirat în luna aleasă: refuzat
   await assert.rejects(ca(A, (q) => ins(q, firmaA, rez, '2027-08-01')), /nu e valabil/);
   // izolare: B nu scrie la A și nu vede; operatorul nu vede valorile în lei

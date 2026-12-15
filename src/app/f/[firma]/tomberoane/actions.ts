@@ -15,11 +15,13 @@ export async function adaugaTomberoane(firmaId: string, _: Stare, form: FormData
     firma_id: firmaId,
     punct_lucru_id: String(form.get("punct_lucru_id")),
     luna: `${luna}-01`,
-    tarif_id: String(form.get("tarif_id")),
+    tarif_id: String(form.get("tarif_id")).split("|")[0],
+    fractie: String(form.get("tarif_id")).split("|")[1] || null,
     volum_l: volum,
     nr_containere: containere,
     frecventa: String(form.get("frecventa") ?? "").trim(),
     nr_ridicari: ridicari,
+    separare_incorecta: form.get("separare_incorecta") === "on",
   });
   if (error) return { eroare: error.message };
   revalidatePath(`/f/${firmaId}/tomberoane`);
