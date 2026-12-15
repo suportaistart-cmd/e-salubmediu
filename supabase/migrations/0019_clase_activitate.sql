@@ -1,8 +1,8 @@
 -- Încadrarea fiecărui punct de lucru în activitatea lui și într-o clasă de mărime (cerut de Cristi, 15.12.2026):
 -- „un magazin mic față de unul mijlociu sau mare, dar nu comparăm un magazin mijlociu cu un restaurant”.
 -- Activitățile, clasele și configurația de recipiente sunt din Anexa 5 ADI Dobrogea (Indici de generare a deșeurilor
--- pe tipuri de activitate, „propunere minimală A.D.I. Dobrogea pentru taxă”, tarif de gestiune 2026, Zona 1, cererea
--- din 23.06.2026). Anexa e informativă: platforma nu impune minimul, doar arată volumul de referință al clasei și
+-- pe tipuri de activitate, „propunere minimală A.D.I. Dobrogea pentru taxă”, Anexa 5 de gestiune 2026 ADI Dobrogea,
+-- varianta cu unități militare, rândul 11.3; foaia reciclabile are numerotarea decalată la 7.x și 8.x, mapată după etichetă). Anexa e informativă: platforma nu impune minimul, doar arată volumul de referință al clasei și
 -- semnalează automat când tomberoanele bifate sunt sub el.
 --
 -- Volumul de referință pe lună (m³) = volum recipient × nr. recipienți × frecvență (colectări/lună), pe rezidual
@@ -26,7 +26,7 @@ create table clase_activitate (
   pe_mp numeric,
   rez_volum_mc numeric not null, rez_recipienti int not null, rez_frecventa numeric not null,
   rec_volum_mc numeric, rec_recipienti int, rec_frecventa numeric,
-  sursa text not null default 'Anexa 5 ADI Dobrogea, tarif de gestiune 2026, Zona 1 (cererea din 23.06.2026)',
+  sursa text not null default 'Anexa 5 de gestiune 2026 ADI Dobrogea (varianta cu unități militare)',
   unique (grup, ordine)
 );
 alter table clase_activitate enable row level security;
@@ -39,12 +39,12 @@ grant select on clase_activitate to authenticated;
 insert into clase_activitate (cod, grup, activitate, clasa, ordine, descriere, indicator, valoare_pana_la, mp_pana_la,
   angajati_pana_la, proportional_peste, pe_mp, rez_volum_mc, rez_recipienti, rez_frecventa, rec_volum_mc, rec_recipienti, rec_frecventa)
 values
-('1.1', 'restaurant', 'Restaurant', 'mică', 1, 'Sub 30 mese', 'mese', 29.99, null, null, null, null, 0.12, 1, 30.31, 0.12, 1, 2.15),
-('1.2', 'restaurant', 'Restaurant', 'mijlocie', 2, 'Intre 30 si 60 mese', 'mese', 60, null, null, null, null, 0.24, 2, 30.31, 0.24, 1, 3.2),
-('1.3', 'restaurant', 'Restaurant', 'mare', 3, 'Peste 60 mese', 'mese', null, null, null, 60, null, 0.24, 3, 30.31, 0.24, 1, 4.33),
-('2.1', 'patiserie', 'Patiserii și cofetării', 'mică', 1, 'Sub 10 mese', 'mese', 9.99, null, null, null, null, 0.12, 1, 8.66, 0.12, 1, 2.15),
-('2.2', 'patiserie', 'Patiserii și cofetării', 'mijlocie', 2, 'Intre 10 si 30 mese', 'mese', 30, null, null, null, null, 0.12, 2, 8.66, 0.12, 1, 3.2),
-('2.3', 'patiserie', 'Patiserii și cofetării', 'mare', 3, 'Peste 30 mese', 'mese', null, null, null, 30, null, 0.24, 2, 8.66, 0.12, 1, 4.33),
+('1.1', 'restaurant', 'Restaurant', 'mică', 1, 'Sub 10 mese', 'mese', 9.99, null, null, null, null, 0.12, 1, 30.31, 0.12, 1, 2.15),
+('1.2', 'restaurant', 'Restaurant', 'mijlocie', 2, 'Intre 10 si 30 mese', 'mese', 30, null, null, null, null, 0.24, 2, 30.31, 0.24, 1, 3.2),
+('1.3', 'restaurant', 'Restaurant', 'mare', 3, 'Peste 30 mese', 'mese', null, null, null, 30, null, 0.24, 3, 30.31, 0.24, 1, 4.33),
+('2.1', 'patiserie', 'Patiserii și cofetării', 'mică', 1, 'fara masa', 'mese', 0, null, null, null, null, 0.12, 1, 8.66, 0.12, 1, 2.15),
+('2.2', 'patiserie', 'Patiserii și cofetării', 'mijlocie', 2, 'sub 5 mese', 'mese', 4.99, null, null, null, null, 0.12, 2, 8.66, 0.12, 1, 3.2),
+('2.3', 'patiserie', 'Patiserii și cofetării', 'mare', 3, 'Peste 5 mese', 'mese', null, null, null, 5, null, 0.24, 2, 8.66, 0.12, 1, 4.33),
 ('3.1', 'bar', 'Baruri', 'mică', 1, 'Capacitate sub 50 persoane', 'persoane (capacitate)', 49.99, null, null, null, null, 0.12, 1, 8.66, 0.12, 1, 2.15),
 ('3.2', 'bar', 'Baruri', 'mijlocie', 2, 'Intre 50-100 persoane', 'persoane (capacitate)', 100, null, null, null, null, 0.24, 1, 8.66, 0.12, 1, 3.2),
 ('3.3', 'bar', 'Baruri', 'mare', 3, 'Peste 100 persoane', 'persoane (capacitate)', null, null, null, 100, null, 0.24, 2, 8.66, 0.12, 1, 4.33),
@@ -65,8 +65,9 @@ values
 ('9.1', 'piese_auto', 'Vânzare piese auto', 'unică', 1, 'Unitati de vanzare piese auto', null, null, null, null, null, null, 0.12, 1, 4.33, 0.12, 1, 2.15),
 ('9.2', 'piese_auto_dezmembrari', 'Vânzare piese auto din dezmembrări', 'unică', 1, 'Unitati de vanzare piese auto din dezmembrari', null, null, null, null, null, null, 1.1, 1, 4.33, 0.12, 1, 2.15),
 ('10', 'combustibili', 'Vânzare combustibili', 'unică', 1, 'Unitati de vanzare combustibili', null, null, null, null, null, null, 0.24, 4, 4.33, 1.1, 1, 8.66),
-('11.1', 'birou', 'Birouri (bănci, notari, avocați, contabili, consultanță, intermediere etc.)', 'mică', 1, 'Orice operator economic, care desfasoara alta activitate, mai putin comert intr-un birou de maxim 100 mp si maxim 5 angajati ( Banci, Notari, Avocati, Contabili, Consultanta, Intermediere ETC)', null, null, 100, 5, null, null, 0.12, 1, 4.33, 0.12, 1, 2.15),
-('11.2', 'birou', 'Birouri (bănci, notari, avocați, contabili, consultanță, intermediere etc.)', 'mare', 2, 'Orice operator economic, care desfasoara alta activitate, mai putin comert intr-un birou de peste 100 mp si 5-20 angajati( Banci, Notari, Avocati, Contabili, Consultanta, Intermediere)', null, null, null, null, null, null, 0.24, 2, 4.33, 0.12, 1, 4.33),
+('11.1', 'birou', 'Alte activități decât comerțul (birouri, bănci, notari, avocați, contabili, consultanță, producție, cercetare, unități militare etc.)', 'mică', 1, 'Orice operator economic, care desfasoara alta activitate, mai putin comert intr-un birou de maxim 100 mp si maxim 5 angajati ( Banci, Notari, Avocati, Contabili, Consultanta, Intermediere ETC)', null, null, 100, 5, null, null, 0.12, 1, 4.33, 0.12, 1, 2.15),
+('11.2', 'birou', 'Alte activități decât comerțul (birouri, bănci, notari, avocați, contabili, consultanță, producție, cercetare, unități militare etc.)', 'mijlocie', 2, 'Orice operator economic, care desfasoara alta activitate, mai putin comert intr-un birou de peste 100 mp si 5-20 angajati( Banci, Notari, Avocati, Contabili, Consultanta, Intermediere)', null, null, null, 20, null, null, 0.24, 2, 4.33, 0.12, 1, 4.33),
+('11.3', 'birou', 'Alte activități decât comerțul (birouri, bănci, notari, avocați, contabili, consultanță, producție, cercetare, unități militare etc.)', 'mare', 3, 'Orice operator economic, care desfasoara alta activitate, mai putin comert intr-un birou de peste 100 mp sau 20-500 angajati( Inteprinderi de producție, Stațiuni de Cercetare, Unitați Militare, etc .)', null, null, null, null, null, null, 1.1, 4, 4.33, 1.1, 1, 4.33),
 ('12.1', 'invatamant', 'Unități de învățământ (fără grădinițe)', 'mică', 1, 'Unitati de invatamant (mai putin gradinite) cu un numar de elevi, studenti intre 1-50', 'elevi, studenți', 50, null, null, null, null, 0.24, 1, 8.66, 0.12, 1, 4.33),
 ('12.2', 'invatamant', 'Unități de învățământ (fără grădinițe)', 'mijlocie', 2, 'Unitati de invatamant (mai putin gradinite) cu un numar intre 51-250 de elevi, studenti', 'elevi, studenți', 250, null, null, null, null, 0.24, 3, 8.66, 0.24, 1, 4.33),
 ('12.3', 'invatamant', 'Unități de învățământ (fără grădinițe)', 'mare', 3, 'Unitati de invatamant (mai putin gradinite) cu un numar intre 251 -1000 elevi, studenti', 'elevi, studenți', 1000, null, null, null, null, 1.1, 2, 8.66, 1.1, 1, 3.2),
@@ -86,11 +87,11 @@ values
 ('17.1', 'cult', 'Lăcașuri de cult', 'unică', 1, 'Lacasuri de cult (biserici, geamii, sinagoga etc)', null, null, null, null, null, null, 0.12, 1, 4.33, 0.12, 1, 2.15),
 ('17.2', 'manastire', 'Mănăstiri, schituri', 'unică', 1, 'Manastiri, Schit', null, null, null, null, null, null, 0.24, 2, 4.33, 0.12, 1, 2.15),
 ('17.3', 'manastire_cazare', 'Mănăstiri cu unitate de cazare', 'unică', 1, 'Manastiri cu unitate de cazare', null, null, null, null, null, null, 0.24, 4, 4.33, 0.24, 1, 4.33),
-('18.1', 'institutie_publica', 'Instituții publice', 'mică', 1, 'Institutii publice cu pana la 10 angajati (Primarie, Consiliu Local, ANAF, Institutii deconcentrate etc)', null, null, null, 10, null, null, 0.24, 1, 4.33, 0.12, 1, 2.15),
-('18.2', 'institutie_publica', 'Instituții publice', 'mijlocie', 2, 'Institutii publice cu 10-30 angajati (Primarie, Consiliu Local, ANAF, Institutii deconcentrate, etc)', null, null, null, 30, null, null, 1.1, 1, 4.33, 0.24, 1, 4.33),
-('18.3', 'institutie_publica', 'Instituții publice', 'mare', 3, 'Institutii publice cu peste 30 angajati ( ANAF, Institutii deconcentrate, etc)', null, null, null, null, null, null, 1.1, 2, 4.33, 1.1, 1, 4.33),
+('18.1', 'institutie_publica', 'Instituții publice (primării, poliție, unități militare, ANAF etc.)', 'mică', 1, 'Institutii publice cu pana la 10 angajati (Primarie, Consiliu Local, ANAF, Institutii deconcentrate etc)', null, null, null, 10, null, null, 0.24, 1, 4.33, 0.12, 1, 2.15),
+('18.2', 'institutie_publica', 'Instituții publice (primării, poliție, unități militare, ANAF etc.)', 'mijlocie', 2, 'Institutii publice cu 10-30 angajati (Primarie, Consiliu Local, ANAF, Institutii deconcentrate, etc)', null, null, null, 30, null, null, 1.1, 1, 4.33, 0.24, 1, 4.33),
+('18.3', 'institutie_publica', 'Instituții publice (primării, poliție, unități militare, ANAF etc.)', 'mare', 3, 'Institutii publice cu peste 30 angajati ( ANAF, Institutii deconcentrate, etc)', null, null, null, null, null, null, 1.1, 2, 4.33, 1.1, 1, 4.33),
 ('19', 'productie', 'Întreprinderi de producție (50–200 mp, 5–20 salariați)', 'unică', 1, 'Intreprinderi de productie cu suprafata intre 50-200 mp si cu 5-20 de salariati', null, null, null, null, null, null, 1.1, 2, 4.33, 0.24, 1, 2.15),
-('20', 'ferma', 'Ferme de animale, păsări', 'unică', 1, 'Ferme de animale, păsări', null, null, null, null, null, null, 0.24, 4, 4.33, 0.12, 1, 2.15),
+('20', 'ferma', 'Ferme viticole, de animale, păsări', 'unică', 1, 'Ferme de viticole, animale, păsări', null, null, null, null, null, null, 0.24, 4, 4.33, 0.12, 1, 2.15),
 ('21', 'alte', 'Alte categorii necuprinse mai sus', 'unică', 1, 'Alte categorii de intreprinderi necuprinse in categoriile de mai sus', null, null, null, null, null, null, 0.12, 2, 4.33, 0.24, 1, 2.15),
 ('22.1', 'plaja_bar', 'Plajă cu bar', 'pe 1.000 mp', 1, 'Plaja cu bar la 1000mp', null, null, null, null, null, 1000, 0.24, 2, 30.31, null, null, null),
 ('22.2', 'plaja', 'Plajă fără bar', 'pe 1.000 mp', 1, 'Plaja fara bar la 1000mp', null, null, null, null, null, 1000, 0.12, 1, 30.31, null, null, null);
