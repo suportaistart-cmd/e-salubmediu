@@ -21,7 +21,13 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
   type C = { punct_lucru_id: string; categorie: string; kg_bifat: number; kg_norma_luna: number | null; sub_norma: boolean | null };
   const numePunct = new Map((puncte ?? []).map((x) => [x.id, x.denumire]));
   const cor = (corelare ?? []) as C[];
-  type R = { id: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; tarif: number; unitate: string;
+  // Referința clasei de activitate (Anexa 5 ADI), pentru punctele cu tomberoane bifate în lună.
+  const puncteLuna = [...new Set(((randuri ?? []) as { punct_lucru_id: string }[]).map((x) => x.punct_lucru_id))];
+  const referinte = await Promise.all(puncteLuna.map(async (id) => {
+    const { data } = await sb.rpc("referinta_punct", { p_punct: id });
+    return { id, ref: ((data ?? []) as { clasa: string; cod: string; rez_mc: number; rec_mc: number | null }[])[0] };
+  }));
+  type R = { id: string; punct_lucru_id: string; volum_l: number; nr_containere: number; frecventa: string; nr_ridicari: number; tarif: number; unitate: string;
     densitate_kg_m3: number; mc: number; kg: number; valoare: number; valoare_separare_corecta: number; separare_incorecta: boolean; puncte_lucru: { denumire: string } | null;
     fractie: string | null; tarife_firma: { denumire: string | null } | null };
   type T = { id: string; categorie: string | null; denumire: string | null; tarif: number; unitate: string; valabil_de_la: string; puncte_lucru: { denumire: string } | null };
@@ -66,6 +72,29 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
             {(puncte ?? []).map((x) => <Link key={x.id} className="mr-3 text-green-800 underline" href={`/f/${firma}/tomberoane/declaratie?punct=${x.id}&an=${a}`}>{x.denumire}</Link>)}</p>
           <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = prețul pe golire (volum × tarif) × containere × ridicări (la lei/t: m³ × densitate / 1000 × tarif). La separare incorectă constatată, taxa e de 2 ori tariful (HAG 34 ADI Dobrogea, art. 52 alin. (6) din Legea 101/2006). Tarife fără TVA.</p>
         </Card>
+        {referinte.length > 0 && (
+          <Card titlu="Față de clasa activității (Anexa 5 ADI, informativ)">
+            <Tabel cap={["Punct", "Clasa", "Fracție", "m³ bifați în lună", "Referința clasei (m³/lună)", ""]}>
+              {referinte.flatMap(({ id, ref }) => (["rezidual", "reciclabile"] as const).map((fr) => {
+                const bifat = rs.filter((x) => x.punct_lucru_id === id && (fr === "rezidual" ? x.fractie === "reziduale" || x.fractie === "biodegradabile" : x.fractie === "reciclabile"))
+                  .reduce((t, x) => t + Number(x.mc), 0);
+                const refMc = ref ? (fr === "rezidual" ? ref.rez_mc : ref.rec_mc) : null;
+                return (
+                  <tr key={id + fr}>
+                    <td className="px-2 py-2">{numePunct.get(id)}</td>
+                    <td className="px-2 py-2">{ref ? `${ref.clasa} (${ref.cod})` : "—"}</td>
+                    <td className="px-2 py-2">{fr === "rezidual" ? "Rezidual, inclusiv bio" : "Reciclabile"}</td>
+                    <td className="px-2 py-2 tabular-nums">{bifat.toLocaleString("ro-RO", { maximumFractionDigits: 2 })}</td>
+                    <td className="px-2 py-2 tabular-nums">{refMc != null ? Number(refMc).toLocaleString("ro-RO", { maximumFractionDigits: 2 }) : "—"}</td>
+                    <td className="px-2 py-2">{!ref ? <Link className="text-xs text-green-800 underline" href={`/f/${firma}/puncte/${id}`}>alege activitatea</Link>
+                      : refMc == null ? "" : bifat < Number(refMc) ? <span className="rounded bg-amber-100 px-1 text-xs text-amber-900">sub referință</span>
+                      : <span className="text-xs text-green-800">în regulă</span>}</td>
+                  </tr>
+                );
+              }))}
+            </Tabel>
+          </Card>
+        )}
         {cor.length > 0 && (
           <Card titlu="Corelarea cu specificul activității">
             <Tabel cap={["Punct", "Fracție", "kg bifate în lună", "Minim după normă (pe lună)", ""]}>

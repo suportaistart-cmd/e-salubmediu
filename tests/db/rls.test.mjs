@@ -681,6 +681,31 @@ test('tomberoane bifate lunar: volum × containere × ridicări × tariful firme
   assert.equal(await ca(opA, async (q) => (await q(`select count(*)::int n from tomberoane_lunare`)).rows[0].n), 0);
 });
 
+test('încadrarea pe activitate și clasă de mărime (Anexa 5 ADI): volum de referință pe lună', async () => {
+  const p = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, activitate_adi, valoare_activitate) values ($1, 'Restaurant', 'Str. 11', $2, 'restaurant', 45) returning id`,
+    [firmaA, uatId])).rows[0].id);
+  const ref = async () => (await ca(A, async (q) => (await q('select * from referinta_punct($1)', [p])).rows[0]));
+  // 45 de mese: clasa mijlocie, 0,24 × 2 × 30,31 = 14,5488 m³/lună rezidual; reciclabile 0,24 × 1 × 3,2 = 0,768
+  let r = await ref();
+  assert.equal(r.clasa, 'mijlocie');
+  assert.equal(Number(r.rez_mc), 14.5488);
+  assert.equal(Number(r.rec_mc), 0.768);
+  // 90 de mese: clasa mare, × 90/60
+  await ca(A, (q) => q(`update puncte_lucru set valoare_activitate = 90 where id = $1`, [p]));
+  r = await ref();
+  assert.equal(r.clasa, 'mare');
+  assert.equal(Number(r.rez_mc), Math.round(0.24 * 3 * 30.31 * 1.5 * 10000) / 10000);
+  // comerț: 80 mp și 10 angajați = mijlocie; 300 mp = mare
+  await ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'comert_amanunt', suprafata_mp = 80, nr_angajati = 10 where id = $1`, [p]));
+  assert.equal((await ref()).clasa, 'mijlocie');
+  await ca(A, (q) => q(`update puncte_lucru set suprafata_mp = 300 where id = $1`, [p]));
+  assert.equal((await ref()).cod, '7.3');
+  await assert.rejects(ca(A, (q) => q(`update puncte_lucru set activitate_adi = 'inexistenta' where id = $1`, [p])), /necunoscută/);
+  // izolare: B nu vede punctul lui A, deci nici referința
+  assert.equal((await ca(B, async (q) => (await q('select * from referinta_punct($1)', [p])).rows)).length, 0);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

@@ -1,6 +1,6 @@
 "use client";
-import { useActionState } from "react";
-import { actualizeazaPunct, salveazaIndicator } from "../actions";
+import { useActionState, useState } from "react";
+import { actualizeazaPunct, salveazaIncadrare, salveazaIndicator } from "../actions";
 import { Buton, Mesaj, inputCls } from "@/components/ui";
 
 export function FormIndicator(p: {
@@ -60,6 +60,39 @@ export function FormProfil(p: { firmaId: string; punctId: string; profilId: stri
           </select>
         </label>
       ))}
+      <div>
+        <Buton type="submit" variant="secundar" disabled={inLucru}>Salvează</Buton>
+        {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
+        {stare.ok && <span className="ml-2 text-xs text-green-800">{stare.ok}</span>}
+      </div>
+    </form>
+  );
+}
+
+export function FormIncadrare(p: {
+  firmaId: string; punctId: string; activitate: string | null; valoare: number | null; mp: number | null; angajati: number | null;
+  grupuri: { grup: string; activitate: string; indicator: string | null }[];
+}) {
+  const [stare, actiune, inLucru] = useActionState(salveazaIncadrare.bind(null, p.firmaId, p.punctId), {});
+  const [grup, setGrup] = useState(p.activitate ?? "");
+  const indicator = p.grupuri.find((g) => g.grup === grup)?.indicator;
+  return (
+    <form action={actiune} className="grid items-end gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+      <label className="text-sm"><span className="text-xs text-stone-500">Activitatea (Anexa 5 ADI)</span>
+        <select name="activitate_adi" value={grup} onChange={(e) => setGrup(e.target.value)} className={inputCls}>
+          <option value="">Alege</option>
+          {p.grupuri.map((g) => <option key={g.grup} value={g.grup}>{g.activitate}</option>)}
+        </select>
+      </label>
+      <label className="text-sm"><span className="text-xs text-stone-500">{indicator ? `Număr ${indicator}` : "Indicator (nu e cazul)"}</span>
+        <input name="valoare_activitate" type="number" step="0.01" min={0} defaultValue={p.valoare ?? ""} disabled={!indicator} className={inputCls} />
+      </label>
+      <label className="text-sm"><span className="text-xs text-stone-500">Suprafața (mp)</span>
+        <input name="suprafata_mp" type="number" step="0.01" min={0} defaultValue={p.mp ?? ""} className={inputCls} />
+      </label>
+      <label className="text-sm"><span className="text-xs text-stone-500">Angajați</span>
+        <input name="nr_angajati" type="number" min={0} defaultValue={p.angajati ?? ""} className={inputCls} />
+      </label>
       <div>
         <Buton type="submit" variant="secundar" disabled={inLucru}>Salvează</Buton>
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
