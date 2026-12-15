@@ -285,7 +285,7 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   assert.equal(Number(cat.reciclabile.kg_documentat), 100);
   assert.equal(Number(e.total_kg), 803);
   assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
-  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 350);
   assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
   assert.equal(Number(cat.reziduale.kg_pe_tomberon), 84);
   assert.equal(Number(cat.reziduale.densitate_kg_m3), 350);
@@ -294,7 +294,7 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
   const r2 = (x) => Math.round(x * 100) / 100;
-  const asteptat = r2(803 * 0.0998 / 350 * 269) + r2(803 * 0.3077 / 150 * 310.52) + r2(803 * 0.5925 / 450 * 269);
+  const asteptat = r2(803 * 0.0998 / 350 * 269) + r2(803 * 0.3077 / 150 * 310.52) + r2(803 * 0.5925 / 350 * 269);
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
   // 2026: tarifele și densitățile din 2026 (bio 450 kg/m³, 138,56 lei/m³)
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2026, $3, 10)`,
@@ -592,9 +592,9 @@ test('tarifele firmei pe tip de deșeu: introduse de firmă cu document, folosit
   assert.equal(Number(cat.reciclabile.densitate_kg_m3), 150);
   assert.equal(cat.reciclabile.unitate_tarif, 'tona');
   assert.equal(Number(cat.reciclabile.tarif_lei_m3), 150);
-  // bio: firma nu are tarif separat, ia tariful rezidualelor al firmei (HAG 34: reziduale inclusiv bio); densitatea SMID
+  // bio: firma nu are tarif separat, ia tariful rezidualelor al firmei (HAG 34: reziduale inclusiv bio); densitatea 2027: 350
   assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 300);
-  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
+  assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 350);
   const r2 = (x) => Math.round(x * 100) / 100;
   assert.equal(Number(cat.reziduale.suma), r2(Number(cat.reziduale.kg) / 350 * 300));
   assert.equal(Number(cat.reciclabile.suma), r2(Number(cat.reciclabile.kg) / 1000 * 1000));
@@ -661,7 +661,7 @@ test('tomberoane bifate lunar: volum × containere × ridicări × tariful firme
   const r4 = await ca(A, async (q) => (await q(
     `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, fractie, volum_l, nr_containere, frecventa, nr_ridicari)
      values ($1, $2, '2027-04-01', $3, 'biodegradabile', 240, 1, 'o dată pe săptămână', 4) returning *`, [firmaA, punct, rez])).rows[0]);
-  assert.equal(Number(r4.densitate_kg_m3), 450);
+  assert.equal(Number(r4.densitate_kg_m3), 350);
   assert.equal(Number(r4.valoare), Math.round(0.96 * 269 * 100) / 100);
   await assert.rejects(ca(A, (q) => q(
     `insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, fractie, volum_l, nr_containere, frecventa, nr_ridicari)

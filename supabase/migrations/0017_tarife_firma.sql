@@ -313,3 +313,12 @@ begin
   returning id into v_id;
   return v_id;
 end $$;
+
+-- Cristi (15.12.2026): toate calculele pe valorile 2027. HAG 34 ADI Dobrogea are biodeșeurile în categoria
+-- „reziduale, inclusiv biodeșeuri”, deci densitatea bio pe 2027 e cea a rezidualelor: 0,35 t/m³ (și Anexa 5 ADI
+-- calculează bio în rezidual la 0,35 t/m³).
+update tarife_categorii tc set densitate_kg_m3 = 350,
+  sursa = tc.sursa || '; densitate bio 2027 = reziduale 0,35 t/m³ (HAG 34: reziduale inclusiv biodeșeuri)'
+from sabloane_uat s join uat u on u.id = s.uat_id
+where tc.sablon_uat_id = s.id and tc.categorie = 'biodegradabile'
+  and u.judet = 'Constanța' and u.denumire = 'Murfatlar' and s.valabil_de_la = '2027-01-01';

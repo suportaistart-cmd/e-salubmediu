@@ -51,7 +51,7 @@ export function FormTarif(p: {
           <input name="densitate" inputMode="decimal" className={inputCls} />
         </Camp>
       ) : (
-        <p className="self-end text-xs text-stone-500">Densitatea fracției rămâne cea a UAT-ului (SMID): reziduale 350, reciclabile 150, bio 450 kg/m³ la ADI Dobrogea.</p>
+        <p className="self-end text-xs text-stone-500">Densitatea fracției rămâne cea a UAT-ului (SMID): reziduale 350, reciclabile 150, bio 350 kg/m³ la ADI Dobrogea în 2027 (HAG 34).</p>
       )}
       <Camp eticheta="Documentul" ajutor="ex. Contract nr. 12/05.01.2027 sau Factura nr. 345/31.01.2027">
         <input name="sursa" required className={inputCls} />
