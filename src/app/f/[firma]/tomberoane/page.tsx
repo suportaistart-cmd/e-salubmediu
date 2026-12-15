@@ -58,6 +58,8 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
               <tr><td colSpan={8} className="px-2 py-2 text-right font-medium">Total lună</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(total)}</td><td /></tr>
             </Tabel>
           )}
+          <p className="mt-3 text-sm">Declarația de impunere pe formularul UAT (model Murfatlar, HCL 98/2026), pe anul {a}:{" "}
+            {(puncte ?? []).map((x) => <Link key={x.id} className="mr-3 text-green-800 underline" href={`/f/${firma}/tomberoane/declaratie?punct=${x.id}&an=${a}`}>{x.denumire}</Link>)}</p>
           <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = m³ × tarif (la lei/t: m³ × densitate / 1000 × tarif). Tarife fără TVA.</p>
         </Card>
         {cor.length > 0 && (
