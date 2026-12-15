@@ -50,7 +50,7 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
                   <td className="px-2 py-2">{r.fractie ? numeTip[r.fractie] : r.tarife_firma?.denumire}</td>
                   <td className="px-2 py-2">{r.nr_containere} × {r.volum_l} l</td>
                   <td className="px-2 py-2">{r.frecventa}</td>
-                  <td className="px-2 py-2 tabular-nums">{r.nr_ridicari}</td>
+                  <td className="px-2 py-2 tabular-nums">{Number(r.nr_ridicari).toLocaleString("ro-RO")}</td>
                   <td className="px-2 py-2 tabular-nums">{Number(r.mc).toLocaleString("ro-RO")}</td>
                   <td className="px-2 py-2 tabular-nums" title={`${r.densitate_kg_m3} kg/m³`}>{kg(r.kg)}</td>
                   <td className="px-2 py-2 tabular-nums">{lei(r.tarif)}/{r.unitate === "tona" ? "t" : "m³"}</td>
@@ -62,9 +62,9 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
               <tr><td colSpan={8} className="px-2 py-2 text-right font-medium">Total lună{total !== totalCorect && ` (de plată ${lei(total)})`}</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(totalCorect)}</td><td className="px-2 py-2 tabular-nums font-semibold">{lei(totalCorect * 2)}</td><td /></tr>
             </Tabel>
           )}
-          <p className="mt-3 text-sm">Declarația de impunere pe formularul UAT (model Murfatlar, HCL 98/2026), pe anul {a}:{" "}
+          <p className="mt-3 text-sm">Declarația de impunere pe formularul UAT (model Murfatlar, HCL 98/19.08.2026), pe anul {a}:{" "}
             {(puncte ?? []).map((x) => <Link key={x.id} className="mr-3 text-green-800 underline" href={`/f/${firma}/tomberoane/declaratie?punct=${x.id}&an=${a}`}>{x.denumire}</Link>)}</p>
-          <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = m³ × tarif (la lei/t: m³ × densitate / 1000 × tarif). La separare incorectă constatată, taxa e de 2 ori tariful (HAG 34 ADI Dobrogea, art. 52 alin. (6) din Legea 101/2006). Tarife fără TVA.</p>
+          <p className="mt-2 text-xs text-stone-500">m³ = volumul containerului × containere × ridicări. Lei = prețul pe golire (volum × tarif) × containere × ridicări (la lei/t: m³ × densitate / 1000 × tarif). La separare incorectă constatată, taxa e de 2 ori tariful (HAG 34 ADI Dobrogea, art. 52 alin. (6) din Legea 101/2006). Tarife fără TVA.</p>
         </Card>
         {cor.length > 0 && (
           <Card titlu="Corelarea cu specificul activității">

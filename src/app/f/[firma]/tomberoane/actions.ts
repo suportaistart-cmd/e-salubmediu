@@ -8,8 +8,8 @@ export async function adaugaTomberoane(firmaId: string, _: Stare, form: FormData
   const { sb } = await contextFirma(firmaId);
   const luna = String(form.get("luna") ?? "");
   if (!/^\d{4}-\d{2}$/.test(luna)) return { eroare: "Alege luna." };
-  const nr = (k: string) => Math.round(Number(String(form.get(k) ?? "").replace(",", ".")));
-  const volum = nr("volum_l"), containere = nr("nr_containere"), ridicari = nr("nr_ridicari");
+  const nr = (k: string) => Number(String(form.get(k) ?? "").replace(",", "."));
+  const volum = Math.round(nr("volum_l")), containere = Math.round(nr("nr_containere")), ridicari = Math.round(nr("nr_ridicari") * 100) / 100;
   if (!(volum > 0) || !(containere > 0) || !(ridicari > 0)) return { eroare: "Volumul, numărul de containere și ridicările trebuie să fie mai mari ca zero." };
   const { error } = await sb.from("tomberoane_lunare").insert({
     firma_id: firmaId,

@@ -1,7 +1,10 @@
 -- Tomberoanele predate lunar (cerut de Cristi, 15.12.2026): firma bifează în fiecare lună, pe punctul de lucru,
 -- ce a predat: tipul de deșeu (din tarifele ei), containerul (volumul), câte containere, frecvența de ridicare și
 -- câte ridicări au fost în lună. Platforma transformă în lei:
---   m³ = volum × containere × ridicări;  lei = m³ × tarif (lei/m³) sau m³ × densitate / 1000 × tarif (lei/t).
+--   preț pe golire = volum × tarif (lei/m³, rotunjit la bani, ca în tabelul de tarife pe golire din Regulamentul
+--   Murfatlar, Anexa 2 pct. 6.6); lei = preț pe golire × containere × ridicări pe lună.
+--   Ridicările pe lună pot fi zecimale, ca în calculatorul Murfatlar: săptămânal 4,33; la 2 săptămâni 2,15 etc.
+--   La lei/t: m³ × densitate / 1000 × tarif.
 -- Tariful și densitatea se păstrează pe rând, așa cum erau la salvare.
 
 create table tomberoane_lunare (
@@ -17,7 +20,7 @@ create table tomberoane_lunare (
   volum_l int not null check (volum_l > 0),
   nr_containere int not null default 1 check (nr_containere > 0),
   frecventa text not null check (length(trim(frecventa)) > 0),   -- ex. „de 2 ori pe săptămână”
-  nr_ridicari int not null check (nr_ridicari > 0),
+  nr_ridicari numeric(6, 2) not null check (nr_ridicari > 0),
   -- Separare incorectă constatată pe luna și fracția respectivă: taxa e de 2 ori tariful
   -- (HAG 34 ADI Dobrogea, cu trimitere la art. 52 alin. (6) din Legea 101/2006; cerut de Cristi, 15.12.2026).
   -- Platforma nu decide singură: firma bifează când i s-a constatat.
@@ -82,7 +85,7 @@ begin
   new.mc := round(new.volum_l / 1000.0 * new.nr_containere * new.nr_ridicari, 4);
   new.kg := round(new.mc * new.densitate_kg_m3, 2);
   new.valoare_separare_corecta := round(case when v_t.unitate = 'tona' then new.mc * new.densitate_kg_m3 / 1000 * v_t.tarif
-                                             else new.mc * v_t.tarif end, 2);
+                                             else round(new.volum_l / 1000.0 * v_t.tarif, 2) * new.nr_containere * new.nr_ridicari end, 2);
   new.valoare := new.valoare_separare_corecta * case when new.separare_incorecta then 2 else 1 end;
   return new;
 end $$;

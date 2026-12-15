@@ -3,7 +3,7 @@ import { contextFirma } from "@/lib/firma";
 import { Printeaza } from "@/components/printeaza";
 
 // Declarația de impunere a taxei speciale de salubrizare, utilizatori noncasnici, pe formularul Primăriei Murfatlar
-// (HCL 98/2026): pe fiecare lună, tipul recipientului (m³) pe rezidual, reciclabil și biodeșeu, și frecvența declarată.
+// (Regulamentul serviciului de salubrizare, Anexa 2, Cap. V pct. 5.2, HCL 98/19.08.2026): pe fiecare lună, tipul recipientului (m³) pe rezidual, reciclabil și biodeșeu, și frecvența declarată.
 // Se completează din tomberoanele bifate lunar în platformă.
 const LUNI = ["Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie", "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"];
 const FRACTII = ["reziduale", "reciclabile", "biodegradabile"] as const;
@@ -26,7 +26,7 @@ export default async function DeclaratieTomberoane({ params, searchParams }: { p
   const celula = (luna: number, fr: string) => rs.filter((r) => Number(r.luna.slice(5, 7)) === luna + 1 && r.fractie === fr);
   const m3 = (l: number) => (l / 1000).toLocaleString("ro-RO");
   const totalMc = (fr: string) => rs.filter((r) => r.fractie === fr).reduce((s, r) => s + Number(r.mc), 0);
-  const frecvente = (fr: string) => [...new Set(rs.filter((r) => r.fractie === fr).map((r) => `${r.frecventa} (${r.nr_ridicari} ridicări/lună)`))].join("; ") || "—";
+  const frecvente = (fr: string) => [...new Set(rs.filter((r) => r.fractie === fr).map((r) => `${r.frecventa} (x${Number(r.nr_ridicari).toLocaleString("ro-RO")}/lună)`))].join("; ") || "—";
   const ind = (cod: string) => (indicatori as unknown as { valoare: number; indicatori: { cod: string } }[] | null)?.find((i) => i.indicatori.cod === cod)?.valoare;
   const ang = ind("angajat");
   const mp10 = ind("mp10");
@@ -42,22 +42,22 @@ export default async function DeclaratieTomberoane({ params, searchParams }: { p
         <Printeaza />
       </div>
       {uat !== "Murfatlar" && (
-        <p className="nu-printa mb-4 rounded border border-sky-200 bg-sky-50 p-3 text-sky-900">Formularul e cel al Primăriei Murfatlar (HCL 98/2026). Verifică dacă UAT-ul {uat} cere alt formular.</p>
+        <p className="nu-printa mb-4 rounded border border-sky-200 bg-sky-50 p-3 text-sky-900">Formularul e cel al Primăriei Murfatlar (HCL 98/19.08.2026). Verifică dacă UAT-ul {uat} cere alt formular.</p>
       )}
       <h1 className="my-4 text-center text-base font-semibold">
         DECLARAȚIE DE IMPUNERE<br />pentru stabilirea taxei speciale de salubrizare pentru utilizatorii noncasnici<br />pentru anul {an}
       </h1>
       <p className="text-center">☐{!rect && "✓"} inițială &nbsp;&nbsp; ☐{rect && "✓"} rectificativă</p>
-      <p className="text-center text-xs">În conformitate cu HCL 98/2026</p>
+      <p className="text-center text-xs">În conformitate cu HCL 98/19.08.2026</p>
 
-      <p className="mt-4">Subsemnatul <span className={linie} />, identificat cu B.I./C.I. seria <span className="inline-block min-w-12 border-b border-dotted border-stone-500" /> nr. <span className="inline-block min-w-20 border-b border-dotted border-stone-500" />, în calitate de reprezentant al</p>
+      <p className="mt-4">Subsemnatul <span className={linie} />, CNP <span className="inline-block min-w-28 border-b border-dotted border-stone-500" />, identificat cu B.I./C.I. seria <span className="inline-block min-w-12 border-b border-dotted border-stone-500" /> nr. <span className="inline-block min-w-20 border-b border-dotted border-stone-500" />, în calitate de reprezentant al</p>
       <p>Denumirea: <b>{f.denumire}</b>; sediul: {f.sediu ?? <span className={linie} />}; CUI: <b>{f.cui}</b>; nr. Registrul Comerțului: {f.nr_reg_com ?? <span className={linie} />}; e-mail: <span className={linie} />; telefon: <span className={linie} /></p>
       <p className="mt-2">Cod CAEN / tip de activitate: <b>{p.cod_caen ?? "—"}</b>; adresa punctului de lucru: <b>{p.adresa}</b> ({p.denumire})</p>
       <p>Număr angajați la punctul de lucru: <b>{ang ?? "—"}</b>; suprafață (m²): <b>{mp10 != null ? Number(mp10) * 10 : "—"}</b></p>
 
       <table className="mt-4 w-full border-collapse text-xs">
         <thead>
-          <tr><th className={c} rowSpan={2}>Luna</th><th className={c} colSpan={3}>Tip recipient (mc)</th></tr>
+          <tr><th className={c} rowSpan={2}>Luna</th><th className={c} colSpan={3}>Tip recipient (mc) × frecvență (ridicări/lună)</th></tr>
           <tr><th className={c}>Rezidual*</th><th className={c}>Reciclabil (Hârtie/carton/plastic/metal/sticlă)</th><th className={c}>Biodeșeu</th></tr>
         </thead>
         <tbody>
@@ -65,7 +65,7 @@ export default async function DeclaratieTomberoane({ params, searchParams }: { p
             <tr key={nume}>
               <td className={c}>{nume}</td>
               {FRACTII.map((fr) => (
-                <td key={fr} className={`${c} tabular-nums`}>{celula(i, fr).map((r) => `${r.nr_containere > 1 ? `${r.nr_containere} × ` : ""}${m3(r.volum_l)}`).join(" + ") || "—"}</td>
+                <td key={fr} className={`${c} tabular-nums`}>{celula(i, fr).map((r) => `${r.nr_containere > 1 ? `${r.nr_containere} × ` : ""}${m3(r.volum_l)} × ${Number(r.nr_ridicari).toLocaleString("ro-RO")}`).join(" + ") || "—"}</td>
               ))}
             </tr>
           ))}

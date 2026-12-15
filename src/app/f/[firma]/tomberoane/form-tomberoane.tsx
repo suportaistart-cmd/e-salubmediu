@@ -3,17 +3,15 @@ import { useActionState, useState } from "react";
 import { adaugaTomberoane } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
-// Ridicări pe săptămână; 0 = la cerere (firma scrie numărul).
+// Ridicări pe lună, ca în calculatorul declarației de impunere Murfatlar (HCL 98/19.08.2026); 0 = firma scrie numărul.
 const FRECVENTE: [string, number][] = [
-  ["o dată pe săptămână", 1], ["de 2 ori pe săptămână", 2], ["de 3 ori pe săptămână", 3],
-  ["zilnic, de luni până sâmbătă", 6], ["zilnic", 7], ["la 2 săptămâni", 0.5], ["la cerere", 0],
+  ["Lunar (1x)", 1], ["La 2 săptămâni (2,15x)", 2.15], ["Săptămânal (4,33x)", 4.33],
+  ["De 2 ori pe săptămână (8,66x)", 8.66], ["Aproape zilnic (30,31x)", 30.31], ["Altă frecvență", 0],
 ];
 
-function ridicariPropuse(f: string, l: string) {
-  const peSapt = FRECVENTE.find(([n]) => n === f)?.[1] ?? 0;
-  const [a, m] = l.split("-").map(Number);
-  const zile = a && m ? new Date(a, m, 0).getDate() : 30;
-  return peSapt ? String(Math.round((peSapt * zile) / 7)) : "";
+function ridicariPropuse(f: string) {
+  const n = FRECVENTE.find(([x]) => x === f)?.[1] ?? 0;
+  return n ? String(n).replace(".", ",") : "";
 }
 
 export function FormTomberoane(p: {
@@ -25,11 +23,11 @@ export function FormTomberoane(p: {
   const [stare, actiune, inLucru] = useActionState(adaugaTomberoane.bind(null, p.firmaId), {});
   const [luna, setLuna] = useState(p.luna);
   const [frecventa, setFrecventa] = useState(FRECVENTE[0][0]);
-  const [ridicari, setRidicari] = useState(() => ridicariPropuse(FRECVENTE[0][0], p.luna));
-  const propune = (f: string, l: string) => setRidicari(ridicariPropuse(f, l));
+  const [ridicari, setRidicari] = useState(() => ridicariPropuse(FRECVENTE[0][0]));
+  const propune = (f: string) => setRidicari(ridicariPropuse(f));
   return (
     <form action={actiune} className="grid gap-4 md:grid-cols-3">
-      <Camp eticheta="Luna"><input name="luna" type="month" required value={luna} onChange={(e) => { setLuna(e.target.value); propune(frecventa, e.target.value); }} className={inputCls} /></Camp>
+      <Camp eticheta="Luna"><input name="luna" type="month" required value={luna} onChange={(e) => setLuna(e.target.value)} className={inputCls} /></Camp>
       <Camp eticheta="Punct de lucru">
         <select name="punct_lucru_id" required className={inputCls} defaultValue={p.puncte[0]?.id}>
           {p.puncte.map((x) => <option key={x.id} value={x.id}>{x.denumire}</option>)}
@@ -47,12 +45,12 @@ export function FormTomberoane(p: {
       </Camp>
       <Camp eticheta="Câte containere"><input name="nr_containere" required inputMode="numeric" defaultValue="1" className={inputCls} /></Camp>
       <Camp eticheta="Frecvența de ridicare">
-        <select name="frecventa" value={frecventa} onChange={(e) => { setFrecventa(e.target.value); propune(e.target.value, luna); }} className={inputCls}>
+        <select name="frecventa" value={frecventa} onChange={(e) => { setFrecventa(e.target.value); propune(e.target.value); }} className={inputCls}>
           {FRECVENTE.map(([n]) => <option key={n} value={n}>{n}</option>)}
         </select>
       </Camp>
-      <Camp eticheta="Ridicări în lună" ajutor="Se propune din frecvență; corectează dacă au fost altfel.">
-        <input name="nr_ridicari" required inputMode="numeric" value={ridicari} onChange={(e) => setRidicari(e.target.value)} className={inputCls} />
+      <Camp eticheta="Ridicări pe lună" ajutor="Se propune din frecvență; corectează dacă au fost altfel.">
+        <input name="nr_ridicari" required inputMode="decimal" value={ridicari} onChange={(e) => setRidicari(e.target.value)} className={inputCls} />
       </Camp>
       <label className="flex items-start gap-2 text-sm md:col-span-3">
         <input type="checkbox" name="separare_incorecta" className="mt-1" />
