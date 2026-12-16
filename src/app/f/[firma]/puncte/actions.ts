@@ -62,3 +62,19 @@ export async function actualizeazaPunct(firmaId: string, punctId: string, _: Sta
   revalidatePath(`/f/${firmaId}/puncte/${punctId}`);
   return { ok: "Salvat." };
 }
+
+export async function salveazaIncadrare(firmaId: string, punctId: string, _: Stare, form: FormData): Promise<Stare> {
+  const { sb } = await contextFirma(firmaId);
+  const nr = (k: string) => { const v = String(form.get(k) ?? "").trim().replace(",", "."); return v === "" ? null : Number(v); };
+  const { error } = await sb
+    .from("puncte_lucru")
+    .update({
+      activitate_adi: String(form.get("activitate_adi") ?? "") || null,
+      valoare_activitate: nr("valoare_activitate"),
+      nr_angajati: nr("nr_angajati") == null ? null : Math.round(nr("nr_angajati")!),
+    })
+    .eq("id", punctId);
+  if (error) return { eroare: error.message };
+  revalidatePath(`/f/${firmaId}/puncte/${punctId}`);
+  return { ok: "Salvat." };
+}

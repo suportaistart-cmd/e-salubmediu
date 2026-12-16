@@ -5,12 +5,12 @@ import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { calculeaza, genereaza } from "./actions";
 import { FormDecizie, FormDepusa, FormPlata, FormPlataDeclaratie, FormScan } from "./forms";
 
-type Categorie = { categorie: string; procent?: number; kg_norma?: number; kg_documentat?: number; sursa_compozitie?: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
+type Categorie = { categorie: string; procent?: number; kg_norma?: number; kg_documentat?: number; sursa_compozitie?: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; sursa_tarif?: string; tarif_firma_id?: string | null; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
 type Modificare = { indicator: string; unitate: string; inainte: number; acum: number; document_id: string | null };
 const numeFractie = (c: string) => (c === "reciclabile" ? "Reciclabile" : c === "biodegradabile" ? "Biodegradabile" : "Reziduale");
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
 
-export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string }> }) {
+export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string; de_la?: string }> }) {
   const { firma } = await params;
   const sp = await searchParams;
   const an = Number(sp.an ?? anCurent());
@@ -21,7 +21,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
 
   const [{ data: est }, { data: declaratii }, { data: decizii }] = await Promise.all([
     sb.from("estimari").select("*").eq("punct_lucru_id", punct).eq("an", an).order("calculat_la", { ascending: false }).limit(1),
-    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id)").eq("firma_id", firma).order("creat_la", { ascending: false }),
+    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id), decizii_impunere(numar, data)").eq("firma_id", firma).order("creat_la", { ascending: false }),
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
@@ -83,12 +83,12 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                           <td className="px-2 py-2 tabular-nums">{kg(c.kg_pe_tomberon)}</td>
                           <td className="px-2 py-2 tabular-nums">{lei(c.pret_tomberon)}</td>
                           <td className="px-2 py-2 tabular-nums">{Number(c.nr_tomberoane).toLocaleString("ro-RO")}</td>
-                          <td className="px-2 py-2 tabular-nums">{lei(c.tarif_lei_m3)}</td>
+                          <td className="px-2 py-2 tabular-nums" title={c.sursa_tarif}>{lei(c.tarif_lei_m3)}{c.tarif_firma_id ? <span className="block text-xs text-green-800">tariful firmei</span> : <span className="block text-xs text-stone-500">tarif UAT</span>}</td>
                           <td className="px-2 py-2 tabular-nums">{lei(c.suma)}</td>
                         </tr>
                       ))}
                     </Tabel>
-                    <p className="mt-1 text-xs text-stone-500">Fiecare fracție = cantitatea după normă × ponderea ei (sursa: {det.categorii[0]?.sursa_compozitie ?? "—"}); predările documentate o pot doar crește, iar ce crește la reciclabile sau bio scade din reziduale. Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA. Tomberonul se alege la punctul de lucru.</p>
+                    <p className="mt-1 text-xs text-stone-500">Fiecare fracție = cantitatea după normă × ponderea ei (sursa: {det.categorii[0]?.sursa_compozitie ?? "—"}); predările documentate o pot doar crește, iar ce crește la reciclabile sau bio scade din reziduale. Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA: cele introduse de firmă la „Tarife”; unde firma nu are tariful ei, tariful UAT-ului. Tomberonul se alege la punctul de lucru.</p>
                   </div>
                 ) : <>
                 <div className="flex justify-between"><dt>Cantitate taxabilă</dt><dd className="tabular-nums">{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "t" : "m³"}{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}</dd></div>
@@ -116,7 +116,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   {det.fata_de_declaratia && (
                     <label className="block">
                       <span className="font-medium">Se aplică de la luna</span>
-                      <input name="de_la" type="month" required min={`${an}-01`} max={`${an}-12`} className="mt-1 block rounded border border-stone-300 px-2 py-1" />
+                      <input name="de_la" type="month" required defaultValue={sp.de_la && /^\d{4}-\d{2}$/.test(sp.de_la) ? sp.de_la : undefined} min={`${an}-01`} max={`${an}-12`} className="mt-1 block rounded border border-stone-300 px-2 py-1" />
                       <span className="mt-1 block text-xs text-stone-500">Luna în care s-a schimbat situația. Lunile dinainte rămân ca în declarația depusă.</span>
                     </label>
                   )}
@@ -135,8 +135,14 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   <b>{d.tip === "initiala" ? `Declarația de impunere anuală ${d.an}` : `Declarație de impunere rectificativă nr. ${d.versiune - 1}/${d.an}`}</b>
                   {d.tip === "rectificativa" && d.aplicabila_de_la && <> (de la {fLuna(d.aplicabila_de_la)})</>} · {lei(d.suma)}
                   {d.diferente && <> · diferență {Number(d.diferente.diferenta) > 0 ? "+" : ""}{lei(d.diferente.diferenta)}</>}
-                  {" · "}{d.confirmata_la ? <span className="text-green-800">confirmată, în registrul deșeurilor</span>
-                    : d.stare === "depusa" ? `depusă ${fData(d.depusa_la)}, nr. ${d.numar_inregistrare}` : "nedepusă"}
+                  {" · "}{d.stare === "depusa" ? <>depusă {fData(d.depusa_la)}, nr. {d.numar_inregistrare}{d.confirmata_la && <span className="text-green-800">, în registrul deșeurilor</span>}</> : "nedepusă"}
+                  <span className="mt-1 block text-xs">
+                    <span className="rounded bg-green-50 px-1 text-green-900" title="Calculată din indicatorii punctului de lucru și norma UAT; scăderile au documentul lor; tarifele au documentul lor.">verificată de platformă</span>
+                    {" · "}
+                    {(d.decizii_impunere ?? []).length > 0
+                      ? <span className="rounded bg-green-100 px-1 text-green-900">aprobată de UAT: decizia de impunere nr. {(d.decizii_impunere as { numar: string }[])[0].numar}; valorile de mai sus sunt cele aprobate{d.suma_depusa != null && <> (depusă inițial: {lei(d.suma_depusa)}, doar arhivă)</>}</span>
+                      : <span className="rounded bg-amber-50 px-1 text-amber-900">provizorie: cantitățile și suma de plată devin cele din decizia de impunere a UAT-ului, când o încarci{d.dovada_document_id ? " (declarația înregistrată e încărcată)" : ""}</span>}
+                  </span>
                 </span>
                 <Link className="text-green-800 underline" href={`/f/${firma}/declaratie/${d.id}`}>Vezi / printează</Link>
               </div>
@@ -146,9 +152,9 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   <FormDepusa firmaId={firma} declaratieId={d.id} />
                 </div>
               )}
-              {d.stare === "depusa" && !d.confirmata_la && (
+              {d.stare === "depusa" && (!d.dovada_document_id || !(d.plati ?? []).some((p: { document_id: string | null }) => p.document_id)) && (
                 <div className="mt-3 space-y-2 rounded-lg bg-stone-50 p-3">
-                  <p className="text-xs text-stone-600">Se confirmă automat când are scanul declarației înregistrate la organul fiscal și dovada plății. Atunci cantitățile intră în registrul deșeurilor, pe fracții.</p>
+                  <p className="text-xs text-stone-600">Opțional, pentru arhivă: scanul declarației înregistrate și dovada plății.</p>
                   {d.dovada_document_id ? <p className="text-xs">Scanul înregistrat: ✓</p> : <FormScan firmaId={firma} declaratieId={d.id} />}
                   {(d.plati ?? []).some((p: { document_id: string | null }) => p.document_id) ? <p className="text-xs">Dovada plății: ✓</p> : <FormPlataDeclaratie firmaId={firma} declaratieId={d.id} />}
                 </div>

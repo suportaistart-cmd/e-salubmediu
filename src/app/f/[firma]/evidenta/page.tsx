@@ -72,15 +72,15 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
         )}
         {gestioneaza && reg && (
           <Card titlu={`Registrul deșeurilor pe ${an}`}>
-            <p className="mb-3 text-sm text-stone-600">Se completează automat din declarația de impunere anuală și din rectificativele confirmate (scan înregistrat la organul fiscal și dovada plății), plus predările cu documente.</p>
+            <p className="mb-3 text-sm text-stone-600">Se completează automat din declarația de impunere anuală și din rectificative (de la depunere) și din tomberoanele declarate, plus predările cu documente.</p>
             <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
               <div className="flex justify-between"><dt>Reziduale</dt><dd className="tabular-nums">{kg(reg.reziduale_kg)}</dd></div>
               <div className="flex justify-between"><dt>Reciclabile</dt><dd className="tabular-nums">{kg(reg.reciclabile_kg)}</dd></div>
               <div className="flex justify-between"><dt>Biodegradabile</dt><dd className="tabular-nums">{kg(reg.biodegradabile_kg)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Total produs</dt><dd className="tabular-nums">{kg(reg.total_kg)}</dd></div>
-              <div className="flex justify-between"><dt>Prin salubrizarea UAT (declarația de impunere)</dt><dd className="tabular-nums">{kg(reg.uat_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Prin salubrizarea UAT (decizia de impunere sau, provizoriu, declarația)</dt><dd className="tabular-nums">{kg(reg.uat_kg)}</dd></div>
               <div className="flex justify-between"><dt>Prin contracte separate</dt><dd className="tabular-nums">{kg(reg.contracte_separate_kg)}</dd></div>
-              <div className="flex justify-between"><dt>Datorat pentru salubrizare</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
+              <div className="flex justify-between"><dt>Datorat pentru salubrizare {(declAn ?? []).find((d) => d.id === reg.declaratie_id)?.decizii_impunere?.length ? <span className="text-xs text-green-800">(decizia de impunere UAT)</span> : <span className="text-xs text-amber-800">(provizoriu, din declarație, până la decizia UAT)</span>}</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Plătit (cu dovadă)</dt><dd className="tabular-nums">{lei(reg.platit)}</dd></div>
               {Number(reg.rest_de_plata) > 0 && <div className="flex justify-between text-amber-800"><dt>Rest de plată</dt><dd className="tabular-nums">{lei(reg.rest_de_plata)}</dd></div>}
             </dl>
@@ -142,6 +142,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
                         <td key={i} className="px-2 py-2 text-right tabular-nums">
                           {r ? Number(r.total_kg).toLocaleString("ro-RO", { maximumFractionDigits: 1 }) : ""}
                           {r?.din_declaratie_kg && <span className="block text-[10px] text-stone-500">{r.neconfirmate ? "declarat" : "declarat ✓"}</span>}
+                          {r?.din_documente_kg && <span className="block text-[10px] text-green-800">cu document</span>}
                         </td>
                       );
                     })}
@@ -151,7 +152,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               })}
             </Tabel>
           )}
-          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitate din declarația de impunere, considerată predată operatorului UAT. O cântărire reală în aceeași lună o înlocuiește.</p>
+          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitatea considerată predată operatorului UAT: tomberoanele declarate în lună (m³ × densitate) sau, dacă sunt mai puține, cantitatea din declarația în vigoare, până la rectificativă. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document. Platforma verifică cifrele după regulile ei (norma, tarifele, documentele, termenele); cantitățile le certifică UAT-ul (declarația înregistrată, decizia de impunere) și operatorii (documentele de predare).</p>
         </Card>
         {perCod.size > 0 && (
           <Card titlu="Stocarea la punctul de lucru">

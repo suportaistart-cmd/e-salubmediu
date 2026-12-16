@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { adaugaDecizie, adaugaPlata, ataseazaScan, marcheazaDepusa, platesteDeclaratia } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
@@ -24,6 +24,7 @@ export function FormDepusa({ firmaId, declaratieId }: { firmaId: string; declara
 
 export function FormDecizie({ firmaId, declaratii }: { firmaId: string; declaratii: { id: string; eticheta: string }[] }) {
   const [s, a, l] = useActionState(adaugaDecizie.bind(null, firmaId), {});
+  const [difera, setDifera] = useState(false);
   return (
     <form action={a} className="grid gap-3 md:grid-cols-3">
       <Camp eticheta="Declarația">
@@ -31,15 +32,25 @@ export function FormDecizie({ firmaId, declaratii }: { firmaId: string; declarat
       </Camp>
       <Camp eticheta="Nr. decizie"><input name="numar" required className={inputCls} /></Camp>
       <Camp eticheta="Data deciziei"><input name="data" type="date" required className={inputCls} /></Camp>
-      <Camp eticheta="Suma din decizie (lei)"><input name="suma" required inputMode="decimal" className={inputCls} /></Camp>
       <Camp eticheta="Scadențe" ajutor="Câte una pe rând: data și suma, ex. „2027-03-31 500”.">
         <textarea name="scadente" rows={2} className={inputCls} />
       </Camp>
       <Camp eticheta="Decizia (PDF sau poză)"><input name="document" type="file" accept="image/*,application/pdf" className="block w-full text-xs" /></Camp>
-      <Camp eticheta="Motivul diferenței" ajutor="Doar dacă suma diferă de declarație.">
-        <input name="motiv" className={inputCls} />
-      </Camp>
-      <div className="flex items-end"><Buton disabled={l}>Salvează decizia</Buton></div>
+      <label className="md:col-span-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" name="difera" checked={difera} onChange={(e) => setDifera(e.target.checked)} />
+        Decizia diferă de declarație (altfel se salvează cu suma și cantitățile din declarație)
+      </label>
+      {difera && <div className="md:col-span-3 grid gap-3 md:grid-cols-3">
+        <Camp eticheta="Suma din decizie (lei)"><input name="suma" required inputMode="decimal" className={inputCls} /></Camp>
+        <Camp eticheta="Observații (opțional)" ajutor="UAT-ul poate impune diferit față de declarație, după regulile lui.">
+          <input name="motiv" className={inputCls} />
+        </Camp>
+        <p className="md:col-span-3 text-xs text-stone-600">Cantitățile impuse de UAT pe fiecare fracție, din decizie (m³ pe an; 0 dacă fracția nu e impusă). După decizie, declarația inițială rămâne doar în arhivă: suma și cantitățile aprobate se folosesc peste tot.</p>
+        <Camp eticheta="Reziduale (m³/an)"><input name="reziduale_mc" required inputMode="decimal" className={inputCls} /></Camp>
+        <Camp eticheta="Reciclabile (m³/an)"><input name="reciclabile_mc" required inputMode="decimal" className={inputCls} /></Camp>
+        <Camp eticheta="Biodeșeuri (m³/an)"><input name="biodegradabile_mc" required inputMode="decimal" className={inputCls} /></Camp>
+      </div>}
+      <div className="flex items-end"><Buton disabled={l}>{difera ? "Salvează decizia" : "Confirmă: decizia e la fel ca declarația"}</Buton></div>
       <div className="md:col-span-3"><Rezultat s={s} /></div>
     </form>
   );
