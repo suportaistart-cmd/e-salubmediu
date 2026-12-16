@@ -235,8 +235,13 @@ test('declarația depusă intră direct în registru (predări lunare), iar deci
   // 10 m³ × 350 kg/m³ = 3.500 kg pe an; lunile neconfirmate de operator (11) primesc câte 3.500 / 12, luna confirmată rămâne
   assert.ok(Math.abs(kgImpus - 3500 * 11 / 12) < 0.1, `${kgImpus}`);
   assert.ok(kgConf > 0);
+  // după decizie, valorile depuse rămân doar în arhivă: suma și lunile declarației sunt cele aprobate
   const reg = (await sql(`select datorat from registru_anual where declaratie_id = $1`, [d])).rows[0];
   assert.equal(Number(reg.datorat), suma + 100);
+  const dd = (await sql(`select suma, suma_depusa, luni from declaratii where id = $1`, [d])).rows[0];
+  assert.equal(Number(dd.suma), suma + 100);
+  assert.equal(Number(dd.suma_depusa), suma);
+  assert.ok(Math.abs(dd.luni.reziduale.kg.reduce((a, x) => a + Number(x), 0) - 3500) < 0.1);
 });
 
 test('codul cu contract separat nu intră în declarație', async () => {

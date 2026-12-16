@@ -21,7 +21,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
 
   const [{ data: est }, { data: declaratii }, { data: decizii }] = await Promise.all([
     sb.from("estimari").select("*").eq("punct_lucru_id", punct).eq("an", an).order("calculat_la", { ascending: false }).limit(1),
-    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id), decizii_impunere(numar, data, suma, diferenta_fata_de_declaratie)").eq("firma_id", firma).order("creat_la", { ascending: false }),
+    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id), decizii_impunere(numar, data)").eq("firma_id", firma).order("creat_la", { ascending: false }),
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
@@ -140,7 +140,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                     <span className="rounded bg-green-50 px-1 text-green-900" title="Calculată din indicatorii punctului de lucru și norma UAT; scăderile au documentul lor; tarifele au documentul lor.">verificată de platformă</span>
                     {" · "}
                     {(d.decizii_impunere ?? []).length > 0
-                      ? <span className="rounded bg-green-100 px-1 text-green-900">certificată de UAT: decizia de impunere nr. {(d.decizii_impunere as { numar: string }[])[0].numar}, {lei((d.decizii_impunere as { suma: number }[])[0].suma)}{Number((d.decizii_impunere as { diferenta_fata_de_declaratie: number | null }[])[0].diferenta_fata_de_declaratie ?? 0) !== 0 && <> (diferență față de declarație {Number((d.decizii_impunere as { diferenta_fata_de_declaratie: number }[])[0].diferenta_fata_de_declaratie) > 0 ? "+" : ""}{lei((d.decizii_impunere as { diferenta_fata_de_declaratie: number }[])[0].diferenta_fata_de_declaratie)})</>}</span>
+                      ? <span className="rounded bg-green-100 px-1 text-green-900">aprobată de UAT: decizia de impunere nr. {(d.decizii_impunere as { numar: string }[])[0].numar}; valorile de mai sus sunt cele aprobate{d.suma_depusa != null && <> (depusă inițial: {lei(d.suma_depusa)}, doar arhivă)</>}</span>
                       : <span className="rounded bg-amber-50 px-1 text-amber-900">provizorie: cantitățile și suma de plată devin cele din decizia de impunere a UAT-ului, când o încarci{d.dovada_document_id ? " (declarația înregistrată e încărcată)" : ""}</span>}
                   </span>
                 </span>

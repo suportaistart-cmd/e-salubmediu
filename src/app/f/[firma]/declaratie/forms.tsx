@@ -40,7 +40,7 @@ export function FormDecizie({ firmaId, declaratii }: { firmaId: string; declarat
         <input name="motiv" className={inputCls} />
       </Camp>
       <div className="md:col-span-3 grid gap-3 md:grid-cols-3">
-        <p className="md:col-span-3 text-xs text-stone-600">Cantitățile impuse de UAT, dacă apar în decizie (m³ pe an). Completate, ele înlocuiesc în registru cantitățile declarate.</p>
+        <p className="md:col-span-3 text-xs text-stone-600">Cantitățile impuse de UAT, dacă apar în decizie (m³ pe an). După decizie, declarația inițială rămâne doar în arhivă: suma și cantitățile aprobate se folosesc peste tot.</p>
         <Camp eticheta="Reziduale (m³/an)"><input name="reziduale_mc" inputMode="decimal" className={inputCls} /></Camp>
         <Camp eticheta="Reciclabile (m³/an)"><input name="reciclabile_mc" inputMode="decimal" className={inputCls} /></Camp>
         <Camp eticheta="Biodeșeuri (m³/an)"><input name="biodegradabile_mc" inputMode="decimal" className={inputCls} /></Camp>
