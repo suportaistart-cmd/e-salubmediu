@@ -198,7 +198,7 @@ test('estimarea din norme; scăderea indicatorilor trece doar cu dovadă, fără
   await assert.rejects(ca(A, (q) => q(`update estimari set total_kg = 1 where id = $1`, [e2])));
 });
 
-test('declarația depusă generează predări lunare, confirmabile, iar decizia cere motiv la diferență', async () => {
+test('declarația depusă intră direct în registru (predări lunare), iar decizia cere motiv la diferență', async () => {
   await ca(A, (q) => q(`insert into contracte (firma_id, colector_id, tip, numar, data) values ($1, $2, 'operator_uat', 'C-1', '2025-01-01')`, [firmaA, colector]));
   // Cu contract și fără taxă pentru firmele cu contract: nu e nevoie de declarație.
   const e0 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2025) id', [punctA])).rows[0].id);
@@ -209,11 +209,10 @@ test('declarația depusă generează predări lunare, confirmabile, iar decizia 
   // firma nu mai poate modifica direct declarația
   await assert.rejects(ca(A, (q) => q(`update declaratii set suma = 1 where id = $1`, [d])));
   const scan = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'dovada_depunere', 'x/scan', 'h-scan', $2) returning id`, [firmaA, A])).rows[0].id;
-  // depusă cu scanul înregistrat, dar fără plată: nu e confirmată, registrul nu se completează
+  // Platforma nu confirmă plăți (Cristi, 16.12.2026): marcată ca depusă, declarația intră direct în registru
   const conf = await ca(A, async (q) => (await q(`select marcheaza_depusa($1, '123', '2025-02-01', $2) c`, [d, scan])).rows[0].c);
-  assert.equal(conf, false);
-  await assert.rejects(ca(A, (q) => q('select genereaza_predari_declarate($1)', [d])), /confirmată/);
-  // plata cu dovadă direct pe declarație: confirmare automată și predări lunare generate
+  assert.equal(conf, true);
+  // plata cu dovadă rămâne doar ca arhivă
   const chit = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'dovada_plata', 'x/op', 'h-op', $2) returning id`, [firmaA, A])).rows[0].id;
   await ca(A, (q) => q(`insert into plati (firma_id, declaratie_id, data, suma, document_id) values ($1, $2, '2025-02-02', 10, $3)`, [firmaA, d, chit]));
   assert.ok((await sql('select confirmata_la from declaratii where id = $1', [d])).rows[0].confirmata_la);
@@ -356,9 +355,10 @@ test('Declarație de impunere rectificativă: diferențe pe fracții, dovezi, co
   assert.deepEqual(r.diferente.modificari.map((m) => [m.indicator, Number(m.inainte), Number(m.acum)]), [['Angajați', 10, 6]]);
   await assert.rejects(ca(A, (q) => q(`select marcheaza_depusa($1, 'SPIT-200', '2026-12-01', null)`, [d2])), /înaintea/);
   await ca(A, (q) => q(`select marcheaza_depusa($1, 'SPIT-200', '2026-12-12', null)`, [d2]));
-  // scanul înregistrat vine ulterior; plata pe decizia de impunere a rectificativei
+  // rectificativa e în registru de la depunere; scanul înregistrat și plata vin ulterior, ca arhivă
+  assert.ok((await sql('select confirmata_la from declaratii where id = $1', [d2])).rows[0].confirmata_la);
   const ok = await ca(A, async (q) => (await q(`select ataseaza_confirmare_fiscala($1, $2) c`, [d2, await doc('scan-2')])).rows[0].c);
-  assert.equal(ok, false);
+  assert.equal(ok, true);
   const z = await ca(A, async (q) => (await q(`insert into decizii_impunere (firma_id, declaratie_id, uat_id, numar, data, perioada, suma)
     values ($1, $2, $3, 'DZ-2', '2026-12-12', '2027', $4) returning id`, [firmaA, d2, murfatlar, r.suma])).rows[0].id);
   await ca(A, async (q) => q(`insert into plati (firma_id, decizie_id, data, suma, document_id) values ($1, $2, '2026-12-12', 10, $3)`, [firmaA, z, await doc('op-2')]));

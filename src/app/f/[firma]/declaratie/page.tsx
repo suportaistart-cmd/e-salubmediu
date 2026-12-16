@@ -135,8 +135,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   <b>{d.tip === "initiala" ? `Declarația de impunere anuală ${d.an}` : `Declarație de impunere rectificativă nr. ${d.versiune - 1}/${d.an}`}</b>
                   {d.tip === "rectificativa" && d.aplicabila_de_la && <> (de la {fLuna(d.aplicabila_de_la)})</>} · {lei(d.suma)}
                   {d.diferente && <> · diferență {Number(d.diferente.diferenta) > 0 ? "+" : ""}{lei(d.diferente.diferenta)}</>}
-                  {" · "}{d.confirmata_la ? <span className="text-green-800">confirmată, în registrul deșeurilor</span>
-                    : d.stare === "depusa" ? `depusă ${fData(d.depusa_la)}, nr. ${d.numar_inregistrare}` : "nedepusă"}
+                  {" · "}{d.stare === "depusa" ? <>depusă {fData(d.depusa_la)}, nr. {d.numar_inregistrare}{d.confirmata_la && <span className="text-green-800">, în registrul deșeurilor</span>}</> : "nedepusă"}
                 </span>
                 <Link className="text-green-800 underline" href={`/f/${firma}/declaratie/${d.id}`}>Vezi / printează</Link>
               </div>
@@ -146,9 +145,9 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   <FormDepusa firmaId={firma} declaratieId={d.id} />
                 </div>
               )}
-              {d.stare === "depusa" && !d.confirmata_la && (
+              {d.stare === "depusa" && (!d.dovada_document_id || !(d.plati ?? []).some((p: { document_id: string | null }) => p.document_id)) && (
                 <div className="mt-3 space-y-2 rounded-lg bg-stone-50 p-3">
-                  <p className="text-xs text-stone-600">Se confirmă automat când are scanul declarației înregistrate la organul fiscal și dovada plății. Atunci cantitățile intră în registrul deșeurilor, pe fracții.</p>
+                  <p className="text-xs text-stone-600">Opțional, pentru arhivă: scanul declarației înregistrate și dovada plății.</p>
                   {d.dovada_document_id ? <p className="text-xs">Scanul înregistrat: ✓</p> : <FormScan firmaId={firma} declaratieId={d.id} />}
                   {(d.plati ?? []).some((p: { document_id: string | null }) => p.document_id) ? <p className="text-xs">Dovada plății: ✓</p> : <FormPlataDeclaratie firmaId={firma} declaratieId={d.id} />}
                 </div>

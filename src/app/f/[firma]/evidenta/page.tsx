@@ -72,7 +72,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
         )}
         {gestioneaza && reg && (
           <Card titlu={`Registrul deșeurilor pe ${an}`}>
-            <p className="mb-3 text-sm text-stone-600">Se completează automat din declarația de impunere anuală și din rectificativele confirmate (scan înregistrat la organul fiscal și dovada plății), plus predările cu documente.</p>
+            <p className="mb-3 text-sm text-stone-600">Se completează automat din declarația de impunere anuală și din rectificative (de la depunere) și din tomberoanele declarate, plus predările cu documente.</p>
             <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
               <div className="flex justify-between"><dt>Reziduale</dt><dd className="tabular-nums">{kg(reg.reziduale_kg)}</dd></div>
               <div className="flex justify-between"><dt>Reciclabile</dt><dd className="tabular-nums">{kg(reg.reciclabile_kg)}</dd></div>

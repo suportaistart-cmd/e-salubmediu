@@ -22,7 +22,7 @@ export async function genereaza(firmaId: string, estimareId: string, form: FormD
   redirect(`${cale(firmaId)}/${data}`);
 }
 
-const CONFIRMATA = "Declarația e confirmată: are scanul înregistrat la organul fiscal și dovada plății. Cantitățile au intrat automat în registrul deșeurilor, pe fracții, iar ponderea punctului s-a actualizat.";
+const DEPUSA = "Declarația e depusă. Cantitățile au intrat automat în registrul deșeurilor, pe fracții, iar ponderea punctului s-a actualizat.";
 
 export async function marcheazaDepusa(firmaId: string, declaratieId: string, _: Stare, form: FormData): Promise<Stare> {
   const { sb, user } = await contextFirma(firmaId);
@@ -36,7 +36,7 @@ export async function marcheazaDepusa(firmaId: string, declaratieId: string, _: 
     });
     if (error) return { eroare: error.message };
     revalidatePath(cale(firmaId));
-    return { ok: confirmata ? CONFIRMATA : "Declarația e marcată depusă. Se confirmă automat când are scanul înregistrat și dovada plății." };
+    return { ok: confirmata ? DEPUSA : "Declarația e marcată depusă." };
   } catch (e) {
     return { eroare: (e as Error).message };
   }
@@ -47,10 +47,10 @@ export async function ataseazaScan(firmaId: string, declaratieId: string, _: Sta
   try {
     const doc = await incarcaDocument(sb, firmaId, user.id, form.get("scan") as File | null, "dovada_depunere");
     if (!doc) return { eroare: "Alege scanul sau fotografia declarației înregistrate." };
-    const { data: confirmata, error } = await sb.rpc("ataseaza_confirmare_fiscala", { p_declaratie: declaratieId, p_document: doc });
+    const { error } = await sb.rpc("ataseaza_confirmare_fiscala", { p_declaratie: declaratieId, p_document: doc });
     if (error) return { eroare: error.message };
     revalidatePath(cale(firmaId));
-    return { ok: confirmata ? CONFIRMATA : "Scanul e salvat. Mai lipsește dovada plății." };
+    return { ok: "Scanul e salvat în arhivă." };
   } catch (e) {
     return { eroare: (e as Error).message };
   }
@@ -66,9 +66,8 @@ export async function platesteDeclaratia(firmaId: string, declaratieId: string, 
       suma: Number(String(form.get("suma")).replace(",", ".")), document_id: documentId,
     });
     if (error) return { eroare: error.message };
-    const { data: d } = await sb.from("declaratii").select("confirmata_la").eq("id", declaratieId).single();
     revalidatePath(cale(firmaId));
-    return { ok: d?.confirmata_la ? CONFIRMATA : "Plata e salvată. Mai lipsește scanul declarației înregistrate." };
+    return { ok: "Plata e salvată în arhivă." };
   } catch (e) {
     return { eroare: (e as Error).message };
   }
