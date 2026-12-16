@@ -1,21 +1,28 @@
 import { contextFirma } from "@/lib/firma";
-import { evidentaAn } from "../date";
+import { anexa1An, frecventa, tone } from "../date";
 
+// Evidența gestiunii deșeurilor (HG 856/2002 Anexa 1, OUG 92/2021 art. 48), pe punct de lucru și an, în tone.
 export async function GET(req: Request, { params }: { params: Promise<{ firma: string }> }) {
   const { firma } = await params;
   const u = new URL(req.url);
   const an = Number(u.searchParams.get("an"));
   const punct = u.searchParams.get("punct") ?? "";
   const { sb, firma: f } = await contextFirma(firma);
-  const { data: p } = await sb.from("puncte_lucru").select("denumire").eq("id", punct).single();
-  const randuri = await evidentaAn(sb, firma, punct, an);
-  const n = (v: number | null) => (v == null ? "" : String(Number(v)).replace(".", ","));
+  const [{ data: p }, randuri] = await Promise.all([
+    sb.from("puncte_lucru").select("denumire").eq("id", punct).single(),
+    anexa1An(sb, firma, an, punct),
+  ]);
+  const c = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const linii = [
-    `Evidența gestiunii deșeurilor (HG 856/2002 Anexa 1);${f.denumire};CUI ${f.cui};${p?.denumire ?? ""};${an}`,
-    "Luna;Cod deșeu;Cantitate generată (kg);Valorificată (kg);Eliminată (kg);Din declarație (kg);Din documente (kg);Nr. predări",
-    ...randuri.map((r) =>
-      [r.luna.slice(0, 7), r.cod_deseu, n(r.total_kg), n(r.valorificare_kg), n(r.eliminare_kg), n(r.din_declaratie_kg), n(r.din_documente_kg), r.nr_predari].join(";"),
-    ),
+    [`Evidența gestiunii deșeurilor (HG 856/2002 Anexa 1; OUG 92/2021 art. 48)`, f.denumire, `CUI ${f.cui}`, p?.denumire ?? "", an].map(c).join(";"),
+    ["Luna", "Cod deșeu", "Starea fizică", "Unitatea de măsură", "Generată", "Valorificată", "Eliminată final", "Rămasă în stoc",
+     "Secția", "Tip stocare", "Tratare", "Mijloc de transport", "Destinația", "Frecvența colectării",
+     "Operația de valorificare", "Agentul economic care valorifică", "Operația de eliminare", "Agentul economic care elimină"].map(c).join(";"),
+    ...randuri.map((r) => [
+      r.luna.slice(0, 7), r.cod_deseu, r.stare_fizica ?? "solidă", "t", tone(r.generat_kg), tone(r.valorificat_kg), tone(r.eliminat_kg), tone(r.stoc_kg),
+      p?.denumire ?? "", r.tip_stocare ?? "CT", "fără tratare", r.mijloace_transport, r.destinatii, frecventa(r),
+      r.operatii_valorificare, r.operatori_valorificare, r.operatii_eliminare, r.operatori_eliminare,
+    ].map(c).join(";")),
   ];
   return new Response("﻿" + linii.join("\r\n"), {
     headers: {

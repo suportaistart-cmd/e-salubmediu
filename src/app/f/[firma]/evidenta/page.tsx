@@ -2,8 +2,8 @@ import Link from "next/link";
 import { anCurent, contextFirma } from "@/lib/firma";
 import { data as fData, kg, lei, luna as fLuna } from "@/lib/format";
 import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
-import { evidentaAn } from "./date";
-import { confirmaLuna, inchideLuna } from "./actions";
+import { evidentaAn, TIP_STOCARE } from "./date";
+import { confirmaLuna, inchideLuna, salveazaStocare } from "./actions";
 
 const LUNI = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -15,8 +15,9 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
   const { data: puncte } = await sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma).order("creat_la");
   const punct = sp.punct ?? puncte?.[0]?.id;
   if (!punct) return <Mesaj tip="atentie">Adaugă întâi un punct de lucru.</Mesaj>;
-  const [randuri, { data: inchise }, { data: coduri }, { data: reg }, { data: contracteSep }, { data: declAn }, { data: predDoc }] = await Promise.all([
+  const [randuri, { data: stocare }, { data: inchise }, { data: coduri }, { data: reg }, { data: contracteSep }, { data: declAn }, { data: predDoc }] = await Promise.all([
     evidentaAn(sb, firma, punct, an),
+    sb.from("stocare_deseuri").select("cod_deseu, tip_stocare, stare_fizica").eq("punct_lucru_id", punct),
     sb.from("luni_inchise").select("luna").eq("punct_lucru_id", punct).gte("luna", `${an}-01-01`).lte("luna", `${an}-12-01`),
     sb.from("coduri_deseuri").select("cod, denumire"),
     sb.from("registru_anual").select("*").eq("punct_lucru_id", punct).eq("an", an).maybeSingle(),
@@ -41,7 +42,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <Titlu titlu="Evidența gestiunii deșeurilor" subtitlu="HG 856/2002, Anexa 1: lunar, pe fiecare cod. Se completează singură din predări."
+      <Titlu titlu="Evidența gestiunii deșeurilor" subtitlu="OUG 92/2021 art. 48 și HG 856/2002 Anexa 1: lunar, pe fiecare cod. Se completează singură din predări. Se păstrează minimum 3 ani."
         actiune={
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <form className="flex gap-2">
@@ -51,7 +52,9 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               <input name="an" type="number" defaultValue={an} className="w-24 rounded border border-stone-300 px-2 py-1" />
               <button className="underline">Arată</button>
             </form>
+            <Link className="rounded-lg border border-stone-300 bg-white px-3 py-1" href={`/f/${firma}/evidenta/anexa1?an=${an}&punct=${punct}`} target="_blank">Anexa 1 (printează / PDF)</Link>
             <Link className="rounded-lg border border-stone-300 bg-white px-3 py-1" href={`/f/${firma}/evidenta/export?an=${an}&punct=${punct}`}>Export Excel (CSV)</Link>
+            <Link className="rounded-lg border border-stone-300 bg-white px-3 py-1" href={`/f/${firma}/evidenta/apm?an=${an}`} title="Datele anuale pentru raportarea la APM, termen 15 martie anul următor">Raportare APM {an} (CSV)</Link>
           </div>
         } />
       <div className="space-y-5">
@@ -150,6 +153,29 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
           )}
           <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitate din declarația de impunere, considerată predată operatorului UAT. O cântărire reală în aceeași lună o înlocuiește.</p>
         </Card>
+        {perCod.size > 0 && (
+          <Card titlu="Stocarea la punctul de lucru">
+            <p className="mb-3 text-sm text-stone-600">Cum se păstrează deșeul până îl ridică colectorul (HG 856/2002, Anexa 1, cap. 2). Se setează o dată pe cod.</p>
+            <div className="space-y-2">
+              {[...perCod.keys()].map((cod) => {
+                const s = (stocare ?? []).find((x) => x.cod_deseu === cod);
+                return (
+                  <form key={cod} action={salveazaStocare.bind(null, firma, punct, cod)} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="w-24 font-mono">{cod}</span>
+                    <select name="tip_stocare" defaultValue={s?.tip_stocare ?? "CT"} className="rounded border border-stone-300 px-2 py-1">
+                      {Object.entries(TIP_STOCARE).map(([k, v]) => <option key={k} value={k}>{k} – {v}</option>)}
+                    </select>
+                    <select name="stare_fizica" defaultValue={s?.stare_fizica ?? "solidă"} className="rounded border border-stone-300 px-2 py-1">
+                      {["solidă", "lichidă", "semisolidă", "gazoasă"].map((v) => <option key={v}>{v}</option>)}
+                    </select>
+                    <button className="underline">Salvează</button>
+                    {!s && <span className="text-xs text-stone-500">implicit: container transportabil, solidă</span>}
+                  </form>
+                );
+              })}
+            </div>
+          </Card>
+        )}
         {gestioneaza && (
           <Card titlu="Închiderea lunii">
             <p className="mb-3 text-sm text-stone-600">După închidere, predările lunii se corectează doar cu motiv, care rămâne în jurnal.</p>
