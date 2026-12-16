@@ -743,3 +743,21 @@ test('abonamentul expirat lasă doar citirea', async () => {
   const n = await ca(B, async (q) => (await q('select count(*)::int n from puncte_lucru')).rows[0].n);
   assert.equal(n, 1);
 });
+
+test('registrul: predat = maximul dintre cantitatea declarată și predările cu document (Cristi, 16.12.2026)', async () => {
+  const efectiv = async () => (await sql(
+    `select coalesce(sum(cantitate_kg), 0)::float n, count(*) filter (where sursa = 'declaratie')::int d from predari_efective
+     where punct_lucru_id = $1 and cod_deseu = '20 03 01' and date_trunc('month', data) = '2019-03-01'`, [punctA])).rows[0];
+  const dec = (await sql(`select id from declaratii where punct_lucru_id = $1 limit 1`, [punctA])).rows[0].id;
+  await sql(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, sursa, declaratie_id)
+             values ($1, $2, $3, '20 03 01', 100, '2019-03-31', 'declaratie', $4)`, [firmaA, punctA, colector, dec]);
+  assert.deepEqual(await efectiv(), { n: 100, d: 1 });
+  // a predat 60 kg cu document: tot 100 (declarația acoperă), documentul rămâne în evidență
+  await ca(A, (q) => q(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+                        values ($1, $2, $3, '20 03 01', 60, '2019-03-10', 'aviz', 'REG-1')`, [firmaA, punctA, colector]));
+  assert.deepEqual(await efectiv(), { n: 100, d: 1 });
+  // încă 70 kg cu document: 130 > 100 declarat, deci se ia cantitatea din documente
+  await ca(A, (q) => q(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+                        values ($1, $2, $3, '20 03 01', 70, '2019-03-20', 'aviz', 'REG-2')`, [firmaA, punctA, colector]));
+  assert.deepEqual(await efectiv(), { n: 130, d: 0 });
+});

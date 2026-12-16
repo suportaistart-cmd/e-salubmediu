@@ -151,7 +151,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               })}
             </Tabel>
           )}
-          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitate din declarația de impunere, considerată predată operatorului UAT. O cântărire reală în aceeași lună o înlocuiește.</p>
+          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitate din declarația de impunere, considerată predată operatorului UAT. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document.</p>
         </Card>
         {perCod.size > 0 && (
           <Card titlu="Stocarea la punctul de lucru">
