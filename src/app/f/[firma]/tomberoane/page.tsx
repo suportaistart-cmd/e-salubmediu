@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { contextFirma } from "@/lib/firma";
 import { kg, lei } from "@/lib/format";
-import { Card, Tabel, Titlu } from "@/components/ui";
+import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { FormTomberoane } from "./form-tomberoane";
 import { stergeTomberoane } from "./actions";
 
@@ -12,12 +12,15 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
   const q = (await searchParams).luna;
   const luna = q && /^\d{4}-\d{2}$/.test(q) ? q : new Date().toISOString().slice(0, 7);
   const { sb } = await contextFirma(firma);
-  const [{ data: randuri }, { data: puncte }, { data: tarife }, { data: corelare }] = await Promise.all([
+  const [{ data: randuri }, { data: puncte }, { data: tarife }, { data: corelare }, { data: subDecl }] = await Promise.all([
     sb.from("tomberoane_lunare").select("*, puncte_lucru(denumire), tarife_firma(denumire)").eq("firma_id", firma).eq("luna", `${luna}-01`).order("adaugat_la"),
     sb.from("puncte_lucru").select("id, denumire").eq("firma_id", firma),
     sb.from("tarife_firma").select("id, categorie, denumire, tarif, unitate, valabil_de_la, puncte_lucru(denumire)").eq("firma_id", firma).order("valabil_de_la", { ascending: false }),
     sb.rpc("corelare_tomberoane", { p_firma: firma, p_luna: `${luna}-01` }),
+    sb.rpc("tomberoane_sub_declaratie", { p_firma: firma, p_luna: `${luna}-01` }),
   ]);
+  type S = { punct_lucru_id: string; cod_deseu: string; bifat_kg: number; declarat_kg: number };
+  const sub = (subDecl ?? []) as S[];
   type C = { punct_lucru_id: string; categorie: string; kg_bifat: number; kg_norma_luna: number | null; sub_norma: boolean | null };
   const numePunct = new Map((puncte ?? []).map((x) => [x.id, x.denumire]));
   const cor = (corelare ?? []) as C[];
@@ -47,6 +50,13 @@ export default async function Tomberoane({ params, searchParams }: { params: Pro
     <>
       <Titlu titlu="Tomberoane pe lună" subtitlu="Bifează lunar ce containere ai predat și cât de des s-au ridicat. Platforma calculează valoarea în lei după tariful tău." />
       <div className="space-y-5">
+        {sub.map((x) => (
+          <Mesaj key={x.punct_lucru_id + x.cod_deseu} tip="atentie">
+            {numePunct.get(x.punct_lucru_id)}: ai bifat la {({ "20 03 01": "reziduale", "15 01 06": "reciclabile", "20 01 08": "biodeșeuri" } as Record<string, string>)[x.cod_deseu] ?? x.cod_deseu} {kg(x.bifat_kg)}, mai puțin decât ai declarat ({kg(x.declarat_kg)}).
+            Plătești în continuare cât ai declarat, iar în registru rămâne cantitatea declarată, până depui o declarație rectificativă.{" "}
+            <Link className="underline" href={`/f/${firma}/declaratie?an=${luna.slice(0, 4)}&punct=${x.punct_lucru_id}&de_la=${luna}`}>Fă rectificativa de la {luna}</Link>
+          </Mesaj>
+        ))}
         <Card titlu={`Luna ${luna}`} actiune={<span className="flex gap-3 text-sm"><Link className="text-green-800 underline" href={`?luna=${alta(-1)}`}>‹ luna anterioară</Link><Link className="text-green-800 underline" href={`?luna=${alta(1)}`}>luna următoare ›</Link></span>}>
           {rs.length === 0 ? <p className="text-sm text-stone-600">Nimic bifat pentru această lună.</p> : (
             <Tabel cap={["Punct", "Tip de deșeu", "Container", "Frecvență", "Ridicări", "m³", "kg", "Tarif", "Separare corectă", "Separare incorectă (2 ×)", ""]}>

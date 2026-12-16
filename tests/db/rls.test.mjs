@@ -762,7 +762,7 @@ test('registrul: predat = maximul dintre cantitatea declarată și predările cu
   assert.deepEqual(await efectiv(), { n: 130, d: 0 });
 });
 
-test('registrul: în lunile cu tomberoane bifate, declarația sunt tomberoanele; documentul doar când arată mai mult', async () => {
+test('registrul: maximul dintre tomberoanele bifate și declarația în vigoare; la scădere, rectificativă; documentul doar când arată mai mult', async () => {
   const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'x', 'x/t19', 'h-t19', $2) returning id`, [firmaA, A])).rows[0].id;
   const t = await ca(A, async (q) => (await q(`insert into tarife_firma (firma_id, categorie, coduri_deseuri, unitate, tarif, valabil_de_la, valabil_pana_la, sursa, document_id)
     values ($1, 'reziduale', '{}', 'm3', 200, '2019-01-01', '2019-12-31', 'Contract 2019', $2) returning id`, [firmaA, doc])).rows[0].id);
@@ -772,19 +772,30 @@ test('registrul: în lunile cu tomberoane bifate, declarația sunt tomberoanele;
              values ($1, $2, $3, '20 03 01', 500, '2019-04-30', 'declaratie', $4)`, [firmaA, punctA, colector, dec]);
   const kg = Number(await ca(A, async (q) => (await q(`insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, volum_l, nr_containere, frecventa, nr_ridicari)
                         values ($1, $2, '2019-04-01', $3, 240, 1, 'săptămânal', 4.33) returning kg`, [firmaA, punctA, t])).rows[0].kg));
-  assert.ok(kg > 300 && kg < 500);
+  assert.ok(kg > 100 && kg < 500);
   const ev = async () => (await ca(A, async (q) => (await q(
     `select total_kg::float kg, din_declaratie_kg::float d, din_documente_kg::float doc from evidenta_lunara
      where punct_lucru_id = $1 and luna = '2019-04-01' and cod_deseu = '20 03 01'`, [punctA])).rows[0]));
-  assert.deepEqual(await ev(), { kg, d: kg, doc: null });
-  // predare cu document mai mică: rămân tomberoanele declarate
+  // tomberoane sub declarație: rămâne cantitatea declarată (plătește cât a declarat până depune rectificativa)
+  assert.deepEqual(await ev(), { kg: 500, d: 500, doc: null });
+  const sub = await ca(A, async (q) => (await q(`select cod_deseu, bifat_kg::float b, declarat_kg::float d from tomberoane_sub_declaratie($1, '2019-04-01')`, [firmaA])).rows);
+  assert.deepEqual(sub, [{ cod_deseu: '20 03 01', b: kg, d: 500 }]);
+  // predare cu document mai mică: rămâne cantitatea declarată
   await ca(A, (q) => q(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
                         values ($1, $2, $3, '20 03 01', 300, '2019-04-15', 'aviz', 'TB-1')`, [firmaA, punctA, colector]));
-  assert.equal((await ev()).kg, kg);
-  // încă 200 kg cu document: 500 kg > tomberoanele declarate, se ia cantitatea din documente
+  assert.equal((await ev()).kg, 500);
+  // încă 250 kg cu document: 550 > 500 declarat, se ia cantitatea din documente
   await ca(A, (q) => q(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
-                        values ($1, $2, $3, '20 03 01', 200, '2019-04-25', 'aviz', 'TB-2')`, [firmaA, punctA, colector]));
-  assert.deepEqual(await ev(), { kg: 500, d: null, doc: 500 });
+                        values ($1, $2, $3, '20 03 01', 250, '2019-04-25', 'aviz', 'TB-2')`, [firmaA, punctA, colector]));
+  assert.deepEqual(await ev(), { kg: 550, d: null, doc: 550 });
+  // mai, declarație 100 kg, tomberoane bifate mai multe: creșterea intră direct, fără semnal
+  await sql(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, sursa, declaratie_id)
+             values ($1, $2, $3, '20 03 01', 100, '2019-05-31', 'declaratie', $4)`, [firmaA, punctA, colector, dec]);
+  await ca(A, (q) => q(`insert into tomberoane_lunare (firma_id, punct_lucru_id, luna, tarif_id, volum_l, nr_containere, frecventa, nr_ridicari)
+                        values ($1, $2, '2019-05-01', $3, 240, 1, 'săptămânal', 4.33)`, [firmaA, punctA, t]));
+  const mai = (await ca(A, async (q) => (await q(`select total_kg::float kg from evidenta_lunara where punct_lucru_id = $1 and luna = '2019-05-01' and cod_deseu = '20 03 01'`, [punctA])).rows[0]));
+  assert.equal(mai.kg, kg);
+  assert.equal((await ca(A, async (q) => (await q(`select * from tomberoane_sub_declaratie($1, '2019-05-01')`, [firmaA])).rows)).length, 0);
   // firma B nu vede tomberoanele firmei A în evidență
   assert.equal(await ca(B, async (q) => (await q(`select count(*)::int n from predari_efective where punct_lucru_id = $1`, [punctA])).rows[0].n), 0);
 });

@@ -10,7 +10,7 @@ type Modificare = { indicator: string; unitate: string; inainte: number; acum: n
 const numeFractie = (c: string) => (c === "reciclabile" ? "Reciclabile" : c === "biodegradabile" ? "Biodegradabile" : "Reziduale");
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
 
-export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string }> }) {
+export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string; de_la?: string }> }) {
   const { firma } = await params;
   const sp = await searchParams;
   const an = Number(sp.an ?? anCurent());
@@ -116,7 +116,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   {det.fata_de_declaratia && (
                     <label className="block">
                       <span className="font-medium">Se aplică de la luna</span>
-                      <input name="de_la" type="month" required min={`${an}-01`} max={`${an}-12`} className="mt-1 block rounded border border-stone-300 px-2 py-1" />
+                      <input name="de_la" type="month" required defaultValue={sp.de_la && /^\d{4}-\d{2}$/.test(sp.de_la) ? sp.de_la : undefined} min={`${an}-01`} max={`${an}-12`} className="mt-1 block rounded border border-stone-300 px-2 py-1" />
                       <span className="mt-1 block text-xs text-stone-500">Luna în care s-a schimbat situația. Lunile dinainte rămân ca în declarația depusă.</span>
                     </label>
                   )}

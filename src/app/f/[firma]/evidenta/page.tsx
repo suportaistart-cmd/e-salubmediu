@@ -151,7 +151,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               })}
             </Tabel>
           )}
-          <p className="mt-3 text-xs text-stone-500">„Declarat” = tomberoanele declarate în luna respectivă (m³ × densitate), considerate predate operatorului UAT; în lunile fără tomberoane bifate, cantitatea din declarația anuală. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document.</p>
+          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitatea considerată predată operatorului UAT: tomberoanele declarate în lună (m³ × densitate) sau, dacă sunt mai puține, cantitatea din declarația în vigoare, până la rectificativă. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document.</p>
         </Card>
         {perCod.size > 0 && (
           <Card titlu="Stocarea la punctul de lucru">
