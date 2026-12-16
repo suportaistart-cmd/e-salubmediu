@@ -45,10 +45,10 @@ export function FormDecizie({ firmaId, declaratii }: { firmaId: string; declarat
         <Camp eticheta="Observații (opțional)" ajutor="UAT-ul poate impune diferit față de declarație, după regulile lui.">
           <input name="motiv" className={inputCls} />
         </Camp>
-        <p className="md:col-span-3 text-xs text-stone-600">Cantitățile impuse de UAT, dacă apar în decizie (m³ pe an). După decizie, declarația inițială rămâne doar în arhivă: suma și cantitățile aprobate se folosesc peste tot.</p>
-        <Camp eticheta="Reziduale (m³/an)"><input name="reziduale_mc" inputMode="decimal" className={inputCls} /></Camp>
-        <Camp eticheta="Reciclabile (m³/an)"><input name="reciclabile_mc" inputMode="decimal" className={inputCls} /></Camp>
-        <Camp eticheta="Biodeșeuri (m³/an)"><input name="biodegradabile_mc" inputMode="decimal" className={inputCls} /></Camp>
+        <p className="md:col-span-3 text-xs text-stone-600">Cantitățile impuse de UAT pe fiecare fracție, din decizie (m³ pe an; 0 dacă fracția nu e impusă). După decizie, declarația inițială rămâne doar în arhivă: suma și cantitățile aprobate se folosesc peste tot.</p>
+        <Camp eticheta="Reziduale (m³/an)"><input name="reziduale_mc" required inputMode="decimal" className={inputCls} /></Camp>
+        <Camp eticheta="Reciclabile (m³/an)"><input name="reciclabile_mc" required inputMode="decimal" className={inputCls} /></Camp>
+        <Camp eticheta="Biodeșeuri (m³/an)"><input name="biodegradabile_mc" required inputMode="decimal" className={inputCls} /></Camp>
       </div>}
       <div className="flex items-end"><Buton disabled={l}>{difera ? "Salvează decizia" : "Confirmă: decizia e la fel ca declarația"}</Buton></div>
       <div className="md:col-span-3"><Rezultat s={s} /></div>

@@ -83,8 +83,13 @@ export async function adaugaDecizie(firmaId: string, _: Stare, form: FormData): 
     const scadente = String(form.get("scadente") ?? "")
       .split("\n").map((l) => l.trim()).filter(Boolean)
       .map((l) => { const [data, suma] = l.split(/\s+/); return { data, suma: Number(String(suma).replace(",", ".")) }; });
-    const documentId = await incarcaDocument(sb, firmaId, user.id, form.get("document") as File | null, "decizie_impunere");
     const mc = (k: string) => { const v = String(form.get(k) ?? "").trim().replace(",", "."); return v === "" ? null : Number(v); };
+    if (difera) {
+      if (!(Number(String(form.get("suma") ?? "").replace(",", ".")) >= 0) || String(form.get("suma") ?? "").trim() === "") return { eroare: "Trece suma de plată din decizie." };
+      if (["reziduale_mc", "reciclabile_mc", "biodegradabile_mc"].some((k) => mc(k) == null || !(mc(k)! >= 0)))
+        return { eroare: "Trece cantitățile impuse pe fiecare fracție (m³ pe an; 0 dacă fracția nu e impusă)." };
+    }
+    const documentId = await incarcaDocument(sb, firmaId, user.id, form.get("document") as File | null, "decizie_impunere");
     const { error } = await sb.from("decizii_impunere").insert({
       firma_id: firmaId,
       declaratie_id: declaratieId,
