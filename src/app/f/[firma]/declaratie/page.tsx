@@ -21,7 +21,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
 
   const [{ data: est }, { data: declaratii }, { data: decizii }] = await Promise.all([
     sb.from("estimari").select("*").eq("punct_lucru_id", punct).eq("an", an).order("calculat_la", { ascending: false }).limit(1),
-    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id)").eq("firma_id", firma).order("creat_la", { ascending: false }),
+    sb.from("declaratii").select("*, puncte_lucru(denumire), plati(id, suma, document_id), decizii_impunere(numar, data)").eq("firma_id", firma).order("creat_la", { ascending: false }),
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
@@ -136,6 +136,15 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                   {d.tip === "rectificativa" && d.aplicabila_de_la && <> (de la {fLuna(d.aplicabila_de_la)})</>} · {lei(d.suma)}
                   {d.diferente && <> · diferență {Number(d.diferente.diferenta) > 0 ? "+" : ""}{lei(d.diferente.diferenta)}</>}
                   {" · "}{d.stare === "depusa" ? <>depusă {fData(d.depusa_la)}, nr. {d.numar_inregistrare}{d.confirmata_la && <span className="text-green-800">, în registrul deșeurilor</span>}</> : "nedepusă"}
+                  <span className="mt-1 block text-xs">
+                    <span className="rounded bg-green-50 px-1 text-green-900" title="Calculată din indicatorii punctului de lucru și norma UAT; scăderile au documentul lor; tarifele au documentul lor.">verificată de platformă</span>
+                    {" · "}
+                    {(d.decizii_impunere ?? []).length > 0
+                      ? <span className="rounded bg-green-100 px-1 text-green-900">certificată de UAT: decizia de impunere nr. {(d.decizii_impunere as { numar: string }[])[0].numar}</span>
+                      : d.dovada_document_id
+                        ? <span className="rounded bg-green-100 px-1 text-green-900">certificată de UAT: declarația înregistrată</span>
+                        : <span className="text-stone-500">certificarea o dă UAT-ul: declarația înregistrată sau decizia de impunere, când le încarci</span>}
+                  </span>
                 </span>
                 <Link className="text-green-800 underline" href={`/f/${firma}/declaratie/${d.id}`}>Vezi / printează</Link>
               </div>

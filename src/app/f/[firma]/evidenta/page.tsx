@@ -142,6 +142,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
                         <td key={i} className="px-2 py-2 text-right tabular-nums">
                           {r ? Number(r.total_kg).toLocaleString("ro-RO", { maximumFractionDigits: 1 }) : ""}
                           {r?.din_declaratie_kg && <span className="block text-[10px] text-stone-500">{r.neconfirmate ? "declarat" : "declarat ✓"}</span>}
+                          {r?.din_documente_kg && <span className="block text-[10px] text-green-800">cu document</span>}
                         </td>
                       );
                     })}
@@ -151,7 +152,7 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               })}
             </Tabel>
           )}
-          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitatea considerată predată operatorului UAT: tomberoanele declarate în lună (m³ × densitate) sau, dacă sunt mai puține, cantitatea din declarația în vigoare, până la rectificativă. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document.</p>
+          <p className="mt-3 text-xs text-stone-500">„Declarat” = cantitatea considerată predată operatorului UAT: tomberoanele declarate în lună (m³ × densitate) sau, dacă sunt mai puține, cantitatea din declarația în vigoare, până la rectificativă. Dacă în aceeași lună ai predat mai mult, cu document (aviz, certificat, Anexa 3), se ia cantitatea din document. Platforma verifică cifrele după regulile ei (norma, tarifele, documentele, termenele); cantitățile le certifică UAT-ul (declarația înregistrată, decizia de impunere) și operatorii (documentele de predare).</p>
         </Card>
         {perCod.size > 0 && (
           <Card titlu="Stocarea la punctul de lucru">
