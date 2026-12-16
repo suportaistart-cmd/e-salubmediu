@@ -2,7 +2,7 @@ import { contextFirma } from "@/lib/firma";
 import { anexa1An, tone } from "../date";
 
 // Datele anuale centralizate pentru raportarea la APM până la 15 martie (OUG 92/2021 art. 48 alin. (1); HG 856/2002 art. 1 alin. (2)):
-// pe punct de lucru și cod, în tone, cu operațiile și operatorii. Se introduc în chestionarul din SIM (ANPM).
+// pe punct de lucru și cod, în tone, cu operațiile și operatorii. Se introduc în chestionarul din SIM (ANMAP, fosta ANPM).
 export async function GET(req: Request, { params }: { params: Promise<{ firma: string }> }) {
   const { firma } = await params;
   const an = Number(new URL(req.url).searchParams.get("an"));

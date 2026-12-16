@@ -443,6 +443,97 @@ test('evidența Anexa 1 (art. 48 OUG 92/2021): transport, destinație, operator,
   assert.deepEqual(dest, { a: 'Ve', b: 'I', c: 'DO' });
 });
 
+test('module activabile: DDD implicit, periculoase, dovezi anuale; verificări automate și izolare pe firmă', async () => {
+  // DDD e activ implicit (privește orice firmă cu spații); celelalte se activează de firmă
+  const m = (await ca(A, async (q) => (await q(`select modul_activ($1, 'ddd') d, modul_activ($1, 'risipa') r`, [firmaA])).rows[0]));
+  assert.deepEqual(m, { d: true, r: false });
+  await ca(A, (q) => q(`insert into module_firma (firma_id, modul, activ) values ($1, 'risipa', true)`, [firmaA]));
+  assert.equal((await ca(A, async (q) => (await q(`select modul_activ($1, 'risipa') r`, [firmaA])).rows[0].r)), true);
+  await assert.rejects(ca(B, (q) => q(`insert into module_firma (firma_id, modul, activ) values ($1, 'uleiuri', true)`, [firmaA])));
+
+  const pv = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'proces_verbal_ddd', 'x/pv', 'h-pv', $2) returning id`, [firmaA, A])).rows[0].id;
+  const ins = (lic, nr) => ca(A, (q) => q(
+    `insert into lucrari_ddd (firma_id, punct_lucru_id, data, operatii, operator_denumire, operator_cui, licenta_anrsc, licenta_valabila_pana, numar_proces_verbal, document_id)
+     values ($1, $2, '2026-03-10', '{dezinsectie,deratizare}', 'DDD Test SRL', '999', 'L-1', $3, $4, $5)`, [firmaA, punctA, lic, nr, pv]));
+  // licența ANRSC expirată la data lucrării: refuzat
+  await assert.rejects(ins('2026-01-01', 'PV-0'), /Licența ANRSC/);
+  await ins('2027-12-31', 'PV-1');
+  // același proces-verbal nu intră de două ori
+  await assert.rejects(ins('2027-12-31', 'pv-1'));
+  const sc = await ca(A, async (q) => (await q(`select operatie, urmatoarea::text u from ddd_scadente where punct_lucru_id = $1 order by operatie`, [punctA])).rows);
+  assert.deepEqual(sc, [{ operatie: 'deratizare', u: '2026-09-10' }, { operatie: 'dezinsectie', u: '2026-06-10' }]);
+  await ca(A, (q) => q(`update puncte_lucru set profil_alimentar = true where id = $1`, [punctA]));
+  const sa = await ca(A, async (q) => (await q(`select operatie, urmatoarea::text u from ddd_scadente where punct_lucru_id = $1 order by operatie`, [punctA])).rows);
+  assert.deepEqual(sa, [{ operatie: 'deratizare', u: '2026-06-10' }, { operatie: 'dezinsectie', u: '2026-04-10' }]);
+  // firma B nu poate folosi documentul firmei A
+  await assert.rejects(ca(B, (q) => q(
+    `insert into lucrari_ddd (firma_id, punct_lucru_id, data, operatii, operator_denumire, operator_cui, licenta_anrsc, licenta_valabila_pana, numar_proces_verbal, document_id)
+     values ($1, $2, '2026-03-10', '{deratizare}', 'X', '1', 'L', '2030-01-01', 'PV-B', $3)`, [firmaB, punctB, pv])));
+
+  // deșeuri periculoase: caracterizare doar pe coduri cu *, formular de expediție numerotat, aprobare peste 1 t/an
+  const bul = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'buletin_analiza', 'x/bul', 'h-bul', $2) returning id`, [firmaA, A])).rows[0].id;
+  await assert.rejects(ca(A, (q) => q(
+    `insert into caracterizari_deseuri (firma_id, punct_lucru_id, cod_deseu, data_analiza, laborator, numar_buletin, document_id)
+     values ($1, $2, '15 01 01', '2026-01-05', 'Lab', 'B-0', $3)`, [firmaA, punctA, bul])), /periculoase/);
+  for (const [kg, nr] of [[600, 'U-1'], [600, 'U-2']])
+    await ca(A, (q) => q(
+      `insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+       values ($1, $2, $3, '13 02 08', $4, '2026-04-15', 'formular', $5)`, [firmaA, punctA, colector, kg, nr]));
+  const nr = await ca(A, async (q) => (await q(`select expeditie_numar n from predari where cod_deseu = '13 02 08' order by numar_document`)).rows.map((r) => r.n));
+  assert.deepEqual(nr, [1, 2]);
+  let pa = await ca(A, async (q) => (await q(`select * from periculoase_an where firma_id = $1 and cod_deseu = '13 02 08'`, [firmaA])).rows[0]);
+  assert.equal(pa.peste_1t, true);
+  assert.equal(pa.caracterizat, false);
+  assert.equal(Number(pa.fara_aprobare), 2);
+  await ca(A, (q) => q(
+    `insert into caracterizari_deseuri (firma_id, punct_lucru_id, cod_deseu, data_analiza, laborator, numar_buletin, document_id)
+     values ($1, $2, '13 02 08', '2026-01-05', 'Lab', 'B-1', $3)`, [firmaA, punctA, bul]));
+  const apr = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'aprobare_transport', 'x/apr', 'h-apr', $2) returning id`, [firmaA, A])).rows[0].id;
+  // aprobarea e valabilă cel mult 2 ani
+  await assert.rejects(ca(A, (q) => q(
+    `insert into aprobari_transport (firma_id, destinatar, coduri_deseuri, numar, data_emiterii, valabil_pana_la, document_id)
+     values ($1, 'Operator Test', '{13 02 08}', 'A-0', '2026-01-01', '2028-06-01', $2)`, [firmaA, apr])));
+  await ca(A, (q) => q(
+    `insert into aprobari_transport (firma_id, destinatar, coduri_deseuri, numar, data_emiterii, valabil_pana_la, document_id)
+     values ($1, 'Operator Test', '{13 02 08}', 'A-1', '2026-01-01', '2027-12-31', $2)`, [firmaA, apr]));
+  pa = await ca(A, async (q) => (await q(`select * from periculoase_an where firma_id = $1 and cod_deseu = '13 02 08'`, [firmaA])).rows[0]);
+  assert.equal(pa.caracterizat, true);
+  assert.equal(Number(pa.fara_aprobare), 0);
+
+  // dovezi anuale (raport uleiuri, plan risipă, viză) și autorizația de mediu: doar cu document al firmei
+  const rap = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'raport_uleiuri', 'x/rap', 'h-rap', $2) returning id`, [firmaA, A])).rows[0].id;
+  await ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'raport_uleiuri', 2025, '2026-04-20', $2)`, [firmaA, rap]));
+  await assert.rejects(ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'raport_uleiuri', 2025, '2026-04-21', $2)`, [firmaA, rap])));
+  await assert.rejects(ca(B, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'plan_risipa', 2025, '2026-03-01', $2)`, [firmaB, rap])));
+  await ca(A, (q) => q(`insert into autorizatii_mediu (firma_id, punct_lucru_id, numar, data_emiterii, emitent, document_id) values ($1, $2, 'AM-7', '2024-05-20', 'APM Constanța', $3)`, [firmaA, punctA, rap]));
+  // operatorul punctului nu gestionează modulele firmei
+  await assert.rejects(ca(opA, (q) => q(`insert into module_firma (firma_id, modul, activ) values ($1, 'uleiuri', true)`, [firmaA])));
+  for (const t of ['module_firma', 'lucrari_ddd', 'ddd_scadente', 'caracterizari_deseuri', 'aprobari_transport', 'periculoase_an', 'documente_anuale', 'autorizatii_mediu']) {
+    const n = await ca(B, async (q) => (await q(`select count(*)::int n from ${t} where firma_id = $1`, [firmaA])).rows[0].n);
+    assert.equal(n, 0, `firma B vede ${t} din firma A`);
+  }
+  // ANPM a devenit ANMAP
+  const inst = (await sql(`select enum_range(null::institutie)::text r`)).rows[0].r;
+  assert.ok(inst.includes('ANMAP') && !inst.includes('ANPM'));
+});
+
+test('deșeuri medicale: coduri 18, stocarea infecțioaselor din intervalul dintre predări, dovezi; izolat pe firmă', async () => {
+  await ca(A, (q) => q(`insert into module_firma (firma_id, modul, activ) values ($1, 'medicale', true)`, [firmaA]));
+  const n = (await sql(`select count(*)::int n from coduri_deseuri where cod like '18 02%'`)).rows[0].n;
+  assert.ok(n >= 7);
+  for (const [d, nr] of [['2026-05-01', 'M-1'], ['2026-05-03', 'M-2'], ['2026-05-12', 'M-3']])
+    await ca(A, (q) => q(
+      `insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+       values ($1, $2, $3, '18 01 03', 5, $4, 'formular', $5)`, [firmaA, punctA, colector, d, nr]));
+  const z = await ca(A, async (q) => (await q(`select zile from medicale_stocare where punct_lucru_id = $1 order by data`, [punctA])).rows.map((r) => r.zile));
+  assert.deepEqual(z, [2, 9]);
+  const doc = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'plan_medicale', 'x/plm', 'h-plm', $2) returning id`, [firmaA, A])).rows[0].id;
+  await ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'plan_medicale', 2026, '2026-01-10', $2)`, [firmaA, doc]));
+  await assert.rejects(ca(A, (q) => q(`insert into documente_anuale (firma_id, tip, an, depus_la, document_id) values ($1, 'alt_tip', 2026, '2026-01-10', $2)`, [firmaA, doc])));
+  const v = await ca(B, async (q) => (await q(`select count(*)::int n from medicale_stocare where firma_id = $1`, [firmaA])).rows[0].n);
+  assert.equal(v, 0);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

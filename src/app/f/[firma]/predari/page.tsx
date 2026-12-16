@@ -17,7 +17,7 @@ export default async function Predari({ params, searchParams }: { params: Promis
     sb.from("contracte").select("id, tip, numar, coduri_deseuri, colectori(denumire), colectori_propusi(denumire)").eq("firma_id", firma),
     sb.from("coduri_deseuri").select("cod, denumire, periculos").order("cod"),
     sb.from("densitati").select("coduri, kg_m3"),
-    sb.from("predari").select("id, data, cod_deseu, cantitate_kg, volum_litri, sursa, tip_document, numar_document, destinatie, avertisment, anexa3_numar, confirmat_la, puncte_lucru(denumire), colectori(denumire), colectori_propusi(denumire)")
+    sb.from("predari").select("id, data, cod_deseu, cantitate_kg, volum_litri, sursa, tip_document, numar_document, destinatie, avertisment, anexa3_numar, expeditie_numar, confirmat_la, puncte_lucru(denumire), colectori(denumire), colectori_propusi(denumire)")
       .eq("firma_id", firma).gte("data", inceput).lt("data", sfarsit).order("data", { ascending: false }),
   ]);
   const dens: Record<string, number> = {};
@@ -25,7 +25,7 @@ export default async function Predari({ params, searchParams }: { params: Promis
   type Pct = { id: string; denumire: string; profiluri_activitate: { coduri_deseuri_tipice: string[] } | null };
   type Ctr = { id: string; tip: string; numar: string; coduri_deseuri: string[]; colectori: { denumire: string } | null; colectori_propusi: { denumire: string } | null };
   type Pr = { id: string; data: string; cod_deseu: string; cantitate_kg: number; volum_litri: number | null; sursa: string; tip_document: string | null; numar_document: string | null;
-    destinatie: string; avertisment: string | null; anexa3_numar: number | null; confirmat_la: string | null; puncte_lucru: { denumire: string } | null;
+    destinatie: string; avertisment: string | null; anexa3_numar: number | null; expeditie_numar: number | null; confirmat_la: string | null; puncte_lucru: { denumire: string } | null;
     colectori: { denumire: string } | null; colectori_propusi: { denumire: string } | null };
 
   return (
@@ -54,7 +54,9 @@ export default async function Predari({ params, searchParams }: { params: Promis
                   <td className="px-2 py-2">{p.sursa === "declaratie" ? <span className="text-stone-600">conform declarației{p.confirmat_la ? " ✓" : " (neconfirmat)"}</span> : `${p.tip_document} ${p.numar_document}`}</td>
                   <td className="px-2 py-2">{p.destinatie === "reciclare" ? "reciclare" : "rezidual"}{p.avertisment && <span className="block text-xs text-amber-800">{p.avertisment}</span>}</td>
                   <td className="whitespace-nowrap px-2 py-2 text-right">
-                    {p.anexa3_numar && <Link className="text-green-800 underline" href={`/f/${firma}/predari/${p.id}/anexa3`}>Anexa 3</Link>}
+                    {p.expeditie_numar
+                      ? <Link className="text-green-800 underline" href={`/f/${firma}/predari/${p.id}/expeditie`}>Formular expediție</Link>
+                      : p.anexa3_numar && <Link className="text-green-800 underline" href={`/f/${firma}/predari/${p.id}/anexa3`}>Anexa 3</Link>}
                     {gestioneaza && p.sursa === "document" && (
                       <form action={stergePredare.bind(null, firma, p.id)} className="ml-3 inline"><button className="text-red-700 underline">Șterge</button></form>
                     )}
