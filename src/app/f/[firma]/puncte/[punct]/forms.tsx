@@ -36,7 +36,7 @@ export function FormIndicator(p: {
   );
 }
 
-export function FormProfil(p: { firmaId: string; punctId: string; profilId: string | null; caen: string | null; zile: number; sezonier: boolean; profiluri: { id: string; denumire: string }[] }) {
+export function FormProfil(p: { firmaId: string; punctId: string; profilId: string | null; caen: string | null; zile: number; sezonier: boolean; tomberonReziduale: number; tomberonReciclabile: number; tomberonBio: number; profiluri: { id: string; denumire: string }[] }) {
   const [stare, actiune, inLucru] = useActionState(actualizeazaPunct.bind(null, p.firmaId, p.punctId), {});
   return (
     <form action={actiune} className="grid items-end gap-3 md:grid-cols-[2fr_1fr_1fr_auto_auto]">
@@ -52,6 +52,14 @@ export function FormProfil(p: { firmaId: string; punctId: string; profilId: stri
         <input name="zile" type="number" min={1} max={366} defaultValue={p.zile} className={inputCls} />
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="sezonier" defaultChecked={p.sezonier} /> Sezonier</label>
+      {([["tomberon_reziduale_l", "Tomberon reziduale", p.tomberonReziduale], ["tomberon_reciclabile_l", "Tomberon reciclabile", p.tomberonReciclabile], ["tomberon_bio_l", "Tomberon biodegradabile", p.tomberonBio]] as const).map(([nume, eticheta, val]) => (
+        <label key={nume} className="text-sm"><span className="text-xs text-stone-500">{eticheta}</span>
+          <select name={nume} defaultValue={val} className={inputCls}>
+            <option value={120}>pubelă 120 l</option><option value={240}>pubelă 240 l</option>
+            <option value={660}>container 660 l</option><option value={1100}>container 1,1 m³</option>
+          </select>
+        </label>
+      ))}
       <div>
         <Buton type="submit" variant="secundar" disabled={inLucru}>Salvează</Buton>
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}

@@ -5,6 +5,7 @@ import { Card, Mesaj, Tabel, Titlu } from "@/components/ui";
 import { calculeaza, genereaza } from "./actions";
 import { FormDecizie, FormDepusa, FormPlata } from "./forms";
 
+type Categorie = { categorie: string; kg: number; densitate_kg_m3: number; mc: number; tarif_lei_m3: number; tomberon_litri: number; kg_pe_tomberon: number; pret_tomberon: number; nr_tomberoane: number; suma: number };
 type Indicator = { indicator: string; unitate: string; valoare: number; kg_pe_zi: number; zile: number; kg_an: number; sursa_norma: string; document_id: string | null };
 
 export default async function Declaratie({ params, searchParams }: { params: Promise<{ firma: string }>; searchParams: Promise<{ an?: string; punct?: string; eroare?: string }> }) {
@@ -22,7 +23,7 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
     sb.from("decizii_impunere").select("*, plati(id, data, suma)").eq("firma_id", firma).order("data", { ascending: false }),
   ]);
   const e = est?.[0];
-  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; fara_dovada?: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[] } | undefined;
+  const det = e?.detaliu as { norma_kg: number; predat_documentat_kg: number; coduri_contract_separat: string[]; fara_dovada?: string[]; are_contract_operator: boolean; multiplicator: number; tarif: number; baza_taxare: string; nu_e_necesara_declaratie: boolean; indicatori: Indicator[]; categorii?: Categorie[] } | undefined;
   const ale = (declaratii ?? []).filter((d) => d.punct_lucru_id === punct && d.an === an);
 
   return (
@@ -64,8 +65,30 @@ export default async function Declaratie({ params, searchParams }: { params: Pro
                 <div className="flex justify-between"><dt>Din care reciclat documentat</dt><dd className="tabular-nums">{kg(e.reciclat_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Rezidual</dt><dd className="tabular-nums">{kg(e.rezidual_kg)}</dd></div>
                 <div className="flex justify-between"><dt>Baza de taxare</dt><dd>{det.baza_taxare === "rezidual" ? "rezidual" : "total"}</dd></div>
+                {det.categorii && det.categorii.length > 0 ? (
+                  <div className="md:col-span-2">
+                    <Tabel cap={["Categorie tomberon", "kg", "Densitate", "m³", "Tomberon", "kg/tomberon", "Preț/tomberon", "Nr. tomberoane", "Tarif lei/m³", "Valoare"]}>
+                      {det.categorii.map((c) => (
+                        <tr key={c.categorie}>
+                          <td className="px-2 py-2">{c.categorie === "reciclabile" ? "Reciclabile" : c.categorie === "biodegradabile" ? "Biodegradabile" : "Reziduale"}</td>
+                          <td className="px-2 py-2 tabular-nums">{kg(c.kg)}</td>
+                          <td className="px-2 py-2 tabular-nums">{c.densitate_kg_m3} kg/m³</td>
+                          <td className="px-2 py-2 tabular-nums">{Number(c.mc).toLocaleString("ro-RO")}</td>
+                          <td className="px-2 py-2">{c.tomberon_litri} l</td>
+                          <td className="px-2 py-2 tabular-nums">{kg(c.kg_pe_tomberon)}</td>
+                          <td className="px-2 py-2 tabular-nums">{lei(c.pret_tomberon)}</td>
+                          <td className="px-2 py-2 tabular-nums">{Number(c.nr_tomberoane).toLocaleString("ro-RO")}</td>
+                          <td className="px-2 py-2 tabular-nums">{lei(c.tarif_lei_m3)}</td>
+                          <td className="px-2 py-2 tabular-nums">{lei(c.suma)}</td>
+                        </tr>
+                      ))}
+                    </Tabel>
+                    <p className="mt-1 text-xs text-stone-500">Preț/tomberon = volumul tomberonului × tarif; kg/tomberon = volumul × densitate. Tarife fără TVA. Tomberonul se alege la punctul de lucru.</p>
+                  </div>
+                ) : <>
                 <div className="flex justify-between"><dt>Cantitate taxabilă</dt><dd className="tabular-nums">{Number(e.cantitate_taxabila).toLocaleString("ro-RO")} {e.unitate === "tona" ? "t" : "m³"}{e.unitate === "m3" && ` (densitate ${e.densitate_kg_m3} kg/m³)`}</dd></div>
                 <div className="flex justify-between"><dt>Tarif × multiplicator</dt><dd>{lei(det.tarif)} × {det.multiplicator}{!det.are_contract_operator && " (fără contract cu operatorul)"}</dd></div>
+                </>}
                 <div className="flex justify-between border-t border-stone-200 pt-2 md:col-span-2 text-base"><dt className="font-semibold">Suma</dt><dd className="font-semibold tabular-nums">{lei(e.suma)}</dd></div>
               </dl>
               {det.coduri_contract_separat.length > 0 && <p className="text-xs text-stone-500">Coduri excluse din declarație (contract separat): {det.coduri_contract_separat.join(", ")}.</p>}
