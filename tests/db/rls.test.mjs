@@ -221,12 +221,22 @@ test('declarația depusă intră direct în registru (predări lunare), iar deci
   const c = await ca(opA, async (q) => (await q(`select confirma_luna($1, '2025-03-01') n`, [punctA])).rows[0].n);
   assert.equal(c, 1);
   const suma = Number((await sql('select suma from declaratii where id = $1', [d])).rows[0].suma);
-  await assert.rejects(ca(A, (q) => q(
-    `insert into decizii_impunere (firma_id, declaratie_id, uat_id, numar, data, perioada, suma) values ($1, $2, $3, 'D1', '2025-03-01', '2025', $4)`,
-    [firmaA, d, uatId, suma + 100])), /motivul/);
-  await ca(A, (q) => q(
-    `insert into decizii_impunere (firma_id, declaratie_id, uat_id, numar, data, perioada, suma) values ($1, $2, $3, 'D1', '2025-03-01', '2025', $4)`,
-    [firmaA, d, uatId, suma]));
+  // UAT-ul poate impune diferit (Cristi, 16.12.2026): platforma înregistrează decizia, fără motiv obligatoriu.
+  // Cantitățile impuse (m³/an pe fracție) înlocuiesc în registru cantitățile declarate, proporțional pe luni.
+  const kgDecl = Number((await sql(`select sum(cantitate_kg) s from predari where declaratie_id = $1 and cod_deseu = '20 03 01'`, [d])).rows[0].s);
+  const z = (await ca(A, async (q) => (await q(
+    `insert into decizii_impunere (firma_id, declaratie_id, uat_id, numar, data, perioada, suma, reziduale_mc) values ($1, $2, $3, 'D1', '2025-03-01', '2025', $4, 10) returning *`,
+    [firmaA, d, uatId, suma + 100])).rows[0]));
+  assert.equal(Number(z.diferenta_fata_de_declaratie), 100);
+  const kgImpus = Number((await sql(`select sum(cantitate_kg) s from predari where declaratie_id = $1 and cod_deseu = '20 03 01' and confirmat_la is null`, [d])).rows[0].s);
+  const kgConf = Number((await sql(`select sum(cantitate_kg) s from predari where declaratie_id = $1 and cod_deseu = '20 03 01' and confirmat_la is not null`, [d])).rows[0].s || 0);
+  assert.ok(kgDecl > 0);
+  // 10 m³ × densitatea UAT, pe lunile neconfirmate de operator (11 din 12)
+  // 10 m³ × 350 kg/m³ = 3.500 kg pe an; lunile neconfirmate de operator (11) primesc câte 3.500 / 12, luna confirmată rămâne
+  assert.ok(Math.abs(kgImpus - 3500 * 11 / 12) < 0.1, `${kgImpus}`);
+  assert.ok(kgConf > 0);
+  const reg = (await sql(`select datorat from registru_anual where declaratie_id = $1`, [d])).rows[0];
+  assert.equal(Number(reg.datorat), suma + 100);
 });
 
 test('codul cu contract separat nu intră în declarație', async () => {

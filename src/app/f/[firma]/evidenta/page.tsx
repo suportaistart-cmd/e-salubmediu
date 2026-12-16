@@ -78,9 +78,9 @@ export default async function Evidenta({ params, searchParams }: { params: Promi
               <div className="flex justify-between"><dt>Reciclabile</dt><dd className="tabular-nums">{kg(reg.reciclabile_kg)}</dd></div>
               <div className="flex justify-between"><dt>Biodegradabile</dt><dd className="tabular-nums">{kg(reg.biodegradabile_kg)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Total produs</dt><dd className="tabular-nums">{kg(reg.total_kg)}</dd></div>
-              <div className="flex justify-between"><dt>Prin salubrizarea UAT (declarația de impunere)</dt><dd className="tabular-nums">{kg(reg.uat_kg)}</dd></div>
+              <div className="flex justify-between"><dt>Prin salubrizarea UAT (decizia de impunere sau, provizoriu, declarația)</dt><dd className="tabular-nums">{kg(reg.uat_kg)}</dd></div>
               <div className="flex justify-between"><dt>Prin contracte separate</dt><dd className="tabular-nums">{kg(reg.contracte_separate_kg)}</dd></div>
-              <div className="flex justify-between"><dt>Datorat pentru salubrizare</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
+              <div className="flex justify-between"><dt>Datorat pentru salubrizare {(declAn ?? []).find((d) => d.id === reg.declaratie_id)?.decizii_impunere?.length ? <span className="text-xs text-green-800">(decizia de impunere UAT)</span> : <span className="text-xs text-amber-800">(provizoriu, din declarație, până la decizia UAT)</span>}</dt><dd className="tabular-nums">{lei(reg.datorat)}</dd></div>
               <div className="flex justify-between font-medium"><dt>Plătit (cu dovadă)</dt><dd className="tabular-nums">{lei(reg.platit)}</dd></div>
               {Number(reg.rest_de_plata) > 0 && <div className="flex justify-between text-amber-800"><dt>Rest de plată</dt><dd className="tabular-nums">{lei(reg.rest_de_plata)}</dd></div>}
             </dl>

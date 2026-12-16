@@ -83,6 +83,7 @@ export async function adaugaDecizie(firmaId: string, _: Stare, form: FormData): 
       .split("\n").map((l) => l.trim()).filter(Boolean)
       .map((l) => { const [data, suma] = l.split(/\s+/); return { data, suma: Number(String(suma).replace(",", ".")) }; });
     const documentId = await incarcaDocument(sb, firmaId, user.id, form.get("document") as File | null, "decizie_impunere");
+    const mc = (k: string) => { const v = String(form.get(k) ?? "").trim().replace(",", "."); return v === "" ? null : Number(v); };
     const { error } = await sb.from("decizii_impunere").insert({
       firma_id: firmaId,
       declaratie_id: declaratieId,
@@ -94,6 +95,9 @@ export async function adaugaDecizie(firmaId: string, _: Stare, form: FormData): 
       scadente,
       document_id: documentId,
       motiv_diferenta: String(form.get("motiv") ?? "").trim() || null,
+      reziduale_mc: mc("reziduale_mc"),
+      reciclabile_mc: mc("reciclabile_mc"),
+      biodegradabile_mc: mc("biodegradabile_mc"),
     });
     if (error) return { eroare: error.message };
   } catch (e) {
