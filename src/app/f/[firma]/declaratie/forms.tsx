@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { adaugaDecizie, adaugaPlata, marcheazaDepusa } from "./actions";
+import { adaugaDecizie, adaugaPlata, ataseazaScan, marcheazaDepusa, platesteDeclaratia } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
 function Rezultat({ s }: { s: { eroare?: string; ok?: string } }) {
@@ -11,9 +11,11 @@ export function FormDepusa({ firmaId, declaratieId }: { firmaId: string; declara
   const [s, a, l] = useActionState(marcheazaDepusa.bind(null, firmaId, declaratieId), {});
   return (
     <form action={a} className="grid items-end gap-3 md:grid-cols-4">
-      <Camp eticheta="Nr. de înregistrare / confirmare eTax"><input name="numar" required className={inputCls} /></Camp>
-      <Camp eticheta="Data depunerii"><input name="data" type="date" required className={inputCls} /></Camp>
-      <Camp eticheta="Dovada depunerii"><input name="dovada" type="file" accept="image/*,application/pdf" className="block w-full text-xs" /></Camp>
+      <Camp eticheta="Nr. de înregistrare la organul fiscal"><input name="numar" required className={inputCls} /></Camp>
+      <Camp eticheta="Data înregistrării"><input name="data" type="date" required className={inputCls} /></Camp>
+      <Camp eticheta="Scanul declarației înregistrate" ajutor="Fotografia sau scanul cu numărul de înregistrare. Poți să-l adaugi și mai târziu.">
+        <input name="dovada" type="file" accept="image/*,application/pdf" className="block w-full text-xs" />
+      </Camp>
       <Buton disabled={l}>Marchează depusă</Buton>
       <div className="md:col-span-4"><Rezultat s={s} /></div>
     </form>
@@ -50,6 +52,30 @@ export function FormPlata({ firmaId, decizieId }: { firmaId: string; decizieId: 
       <input name="data" type="date" required className={`${inputCls} w-40`} />
       <input name="suma" required inputMode="decimal" placeholder="lei" className={`${inputCls} w-28`} />
       <input name="document" type="file" accept="image/*,application/pdf" className="text-xs" />
+      <Buton variant="secundar" disabled={l}>Adaugă plata</Buton>
+      <Rezultat s={s} />
+    </form>
+  );
+}
+
+export function FormScan({ firmaId, declaratieId }: { firmaId: string; declaratieId: string }) {
+  const [s, a, l] = useActionState(ataseazaScan.bind(null, firmaId, declaratieId), {});
+  return (
+    <form action={a} className="flex flex-wrap items-end gap-2 text-sm">
+      <Camp eticheta="Scanul declarației înregistrate"><input name="scan" type="file" required accept="image/*,application/pdf" className="block text-xs" /></Camp>
+      <Buton variant="secundar" disabled={l}>Încarcă scanul</Buton>
+      <Rezultat s={s} />
+    </form>
+  );
+}
+
+export function FormPlataDeclaratie({ firmaId, declaratieId }: { firmaId: string; declaratieId: string }) {
+  const [s, a, l] = useActionState(platesteDeclaratia.bind(null, firmaId, declaratieId), {});
+  return (
+    <form action={a} className="flex flex-wrap items-end gap-2 text-sm">
+      <Camp eticheta="Data plății"><input name="data" type="date" required className={`${inputCls} w-40`} /></Camp>
+      <Camp eticheta="Suma (lei)"><input name="suma" required inputMode="decimal" className={`${inputCls} w-28`} /></Camp>
+      <Camp eticheta="Dovada plății"><input name="document" type="file" required accept="image/*,application/pdf" className="block text-xs" /></Camp>
       <Buton variant="secundar" disabled={l}>Adaugă plata</Buton>
       <Rezultat s={s} />
     </form>

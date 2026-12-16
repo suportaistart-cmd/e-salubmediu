@@ -92,7 +92,7 @@ after(async () => {
 
 test('o firmă nu vede datele altei firme', async () => {
   const tabele = ['firme', 'puncte_lucru', 'apartenente', 'predari', 'contracte', 'documente', 'declaratii', 'estimari',
-                  'valori_indicatori', 'persoane_firma', 'obligatii', 'decizii_impunere', 'plati', 'jurnal_modificari'];
+                  'valori_indicatori', 'persoane_firma', 'obligatii', 'decizii_impunere', 'plati', 'jurnal_modificari', 'ponderi_fractii'];
   for (const t of tabele) {
     const col = t === 'firme' ? 'id' : 'firma_id';
     const n = await ca(B, async (q) => (await q(`select count(*)::int n from ${t} where ${col} = $1`, [firmaA])).rows[0].n);
@@ -206,8 +206,18 @@ test('declarația depusă generează predări lunare, confirmabile, iar decizia 
   await sql('update sabloane_uat set se_aplica_firmelor_cu_contract = true where id = $1', [sablon]);
   const e = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2025) id', [punctA])).rows[0].id);
   const d = await ca(A, async (q) => (await q('select genereaza_declaratie($1) id', [e])).rows[0].id);
-  await ca(A, (q) => q(`update declaratii set stare = 'depusa', numar_inregistrare = '123', depusa_la = '2025-02-01' where id = $1`, [d]));
-  const n = await ca(A, async (q) => (await q('select genereaza_predari_declarate($1) n', [d])).rows[0].n);
+  // firma nu mai poate modifica direct declarația
+  await assert.rejects(ca(A, (q) => q(`update declaratii set suma = 1 where id = $1`, [d])));
+  const scan = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'dovada_depunere', 'x/scan', 'h-scan', $2) returning id`, [firmaA, A])).rows[0].id;
+  // depusă cu scanul înregistrat, dar fără plată: nu e confirmată, registrul nu se completează
+  const conf = await ca(A, async (q) => (await q(`select marcheaza_depusa($1, '123', '2025-02-01', $2) c`, [d, scan])).rows[0].c);
+  assert.equal(conf, false);
+  await assert.rejects(ca(A, (q) => q('select genereaza_predari_declarate($1)', [d])), /confirmată/);
+  // plata cu dovadă direct pe declarație: confirmare automată și predări lunare generate
+  const chit = (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'dovada_plata', 'x/op', 'h-op', $2) returning id`, [firmaA, A])).rows[0].id;
+  await ca(A, (q) => q(`insert into plati (firma_id, declaratie_id, data, suma, document_id) values ($1, $2, '2025-02-02', 10, $3)`, [firmaA, d, chit]));
+  assert.ok((await sql('select confirmata_la from declaratii where id = $1', [d])).rows[0].confirmata_la);
+  const n = (await sql(`select count(*)::int n from predari where declaratie_id = $1`, [d])).rows[0].n;
   assert.equal(n, 12);
   const c = await ca(opA, async (q) => (await q(`select confirma_luna($1, '2025-03-01') n`, [punctA])).rows[0].n);
   assert.equal(c, 1);
@@ -256,7 +266,7 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   try {
     await c.query('begin'); await c.query(`set local session_replication_role = replica`);
     await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
-      values ($1, $2, $3, '15 01 01', 100, '2027-03-10', 'aviz', 'M-1', 'reciclare')`, [firmaA, punct, colector]);
+      values ($1, $2, $3, '15 01 02', 100, '2027-03-10', 'aviz', 'M-1', 'reciclare')`, [firmaA, punct, colector]);
     await c.query(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
       values ($1, $2, $3, '20 01 08', 70, '2027-03-10', 'aviz', 'M-2', 'rezidual')`, [firmaA, punct, colector]);
     await c.query('commit');
@@ -267,9 +277,13 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   assert.equal(e.unitate, 'm3');
   assert.equal(Number(cat.reziduale.tarif_lei_m3), 269);
   assert.equal(Number(cat.reciclabile.tarif_lei_m3), 310.52);
-  // reziduale: 803 − 100 − 70 = 633 kg / 350 kg/m³; tomberon 240 l = 0,24 × 269 lei, 0,24 × 350 kg
-  assert.equal(Number(cat.reziduale.kg), 633);
-  assert.equal(Number(cat.biodegradabile.kg), 70);
+  // fracțiile din normă, după compoziția PJGD Constanța (urban): reciclabile 30,77 %, bio 59,25 %, reziduale 9,98 %;
+  // predările documentate (100 kg reciclabile, 70 kg bio) sunt sub partea din normă, deci nu schimbă nimic.
+  assert.equal(Number(cat.reciclabile.kg), 247.08);
+  assert.equal(Number(cat.biodegradabile.kg), 475.78);
+  assert.equal(Number(cat.reziduale.kg), 80.14);
+  assert.equal(Number(cat.reciclabile.kg_documentat), 100);
+  assert.equal(Number(e.total_kg), 803);
   assert.equal(Number(cat.biodegradabile.tarif_lei_m3), 269);
   assert.equal(Number(cat.biodegradabile.densitate_kg_m3), 450);
   assert.equal(Number(cat.reziduale.pret_tomberon), 64.56);
@@ -279,7 +293,8 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   // reciclabile: 100 kg / 150 kg/m³; container 1100 l = 1,1 × 310,52 lei
   assert.equal(Number(cat.reciclabile.pret_tomberon), 341.57);
   // firma are contract cu operatorul: multiplicator 1, iar tarifele se trec oricum în declarație
-  const asteptat = Math.round(633 / 350 * 269 * 100) / 100 + Math.round(100 / 150 * 310.52 * 100) / 100 + Math.round(70 / 450 * 269 * 100) / 100;
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const asteptat = r2(803 * 0.0998 / 350 * 269) + r2(803 * 0.3077 / 150 * 310.52) + r2(803 * 0.5925 / 450 * 269);
   assert.equal(Number(e.suma), Math.round(asteptat * 100) / 100);
   // 2026: tarifele și densitățile din 2026 (bio 450 kg/m³, 138,56 lei/m³)
   await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2026, $3, 10)`,
@@ -292,6 +307,103 @@ test('Murfatlar 2027: declarația pe 3 categorii de tomberoane, cu preț după v
   assert.equal(Number(c26.biodegradabile.densitate_kg_m3), 450);
   // 2025 nu are reguli pentru Murfatlar
   await assert.rejects(ca(A, (q) => q('select calculeaza_estimare($1, 2025)', [punct])), /regulile UAT/);
+});
+
+test('Declarație de impunere rectificativă: diferențe pe fracții, dovezi, confirmare, registru și pondere', async () => {
+  const murfatlar = (await sql(`select id from uat where denumire = 'Murfatlar'`)).rows[0].id;
+  const profil = (await sql(`select id from profiluri_activitate where cod = 'birou'`)).rows[0].id;
+  const ang = (await sql(`select id from indicatori where cod = 'angajat'`)).rows[0].id;
+  const doc = async (h) => (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'x', $2, $2, $3) returning id`, [firmaA, h, A])).rows[0].id;
+  const punct = await ca(A, async (q) => (await q(
+    `insert into puncte_lucru (firma_id, denumire, adresa, uat_id, profil_id) values ($1, 'Birou Murfatlar', 'Str. 9', $2, $3) returning id`,
+    [firmaA, murfatlar, profil])).rows[0].id);
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2027, $3, 10)`, [firmaA, punct, ang]));
+  const calc = async () => ca(A, async (q) => (await q('select calculeaza_estimare($1, 2027) id', [punct])).rows[0].id);
+  const gen = async (e, deLa = null) => ca(A, async (q) => (await q('select genereaza_declaratie($1, $2) id', [e, deLa])).rows[0].id);
+
+  // inițiala: depusă, scan înregistrat + plată cu dovadă → confirmată, registrul se completează pe 3 fracții
+  const d1 = await gen(await calc());
+  assert.equal((await sql('select tip from declaratii where id = $1', [d1])).rows[0].tip, 'initiala');
+  await ca(A, async (q) => q(`select marcheaza_depusa($1, 'SPIT-100', '2026-12-10', $2)`, [d1, await doc('scan-1')]));
+  await assert.rejects(ca(A, (q) => q(`select marcheaza_depusa($1, 'SPIT-101', '2026-12-10', null)`, [d1])), /deja depusă/);
+  await ca(A, async (q) => q(`insert into plati (firma_id, declaratie_id, data, suma, document_id) values ($1, $2, '2026-12-11', 100, $3)`, [firmaA, d1, await doc('op-1')]));
+  const coduri = (await sql(`select cod_deseu, count(*)::int n from predari where declaratie_id = $1 group by 1 order by 1`, [d1])).rows;
+  assert.deepEqual(coduri, [{ cod_deseu: '15 01 06', n: 12 }, { cod_deseu: '20 01 08', n: 12 }, { cod_deseu: '20 03 01', n: 12 }]);
+  const pond = (await sql('select * from ponderi_fractii where declaratie_id = $1', [d1])).rows[0];
+  assert.deepEqual([Number(pond.reciclabile), Number(pond.biodegradabile), Number(pond.reziduale)], [30.77, 59.25, 9.98]);
+
+  // nimic schimbat: nu e nevoie de rectificativă; rectificativa cere luna de la care se aplică
+  await assert.rejects(gen(await calc()), /luna/);
+  await assert.rejects(gen(await calc(), '2027-07-01'), /Nu s-a schimbat nimic/);
+
+  // pe minus din iulie: 10 → 6 angajați fără document nou → blocată; cu REVISAL nou → rectificativă
+  await ca(A, (q) => q(`update valori_indicatori set valoare = 6 where punct_lucru_id = $1 and an = 2027`, [punct]));
+  await assert.rejects(gen(await calc(), '2027-07-15'), /dovada/);
+  const revisal = await doc('revisal-6');
+  await ca(A, (q) => q(`update valori_indicatori set document_id = $2 where punct_lucru_id = $1 and an = 2027`, [punct, revisal]));
+  const d2 = await gen(await calc(), '2027-07-15');
+  const r = (await sql('select * from declaratii where id = $1', [d2])).rows[0];
+  assert.equal(r.tip, 'rectificativa');
+  assert.equal(r.versiune, 2);
+  assert.equal(r.rectifica_id, d1);
+  assert.equal(r.aplicabila_de_la.getMonth(), 6);
+  // ianuarie–iunie ca în declarația anuală, iulie–decembrie cu 6 angajați: suma = jumătate din fiecare
+  const s1 = Number((await sql('select suma from declaratii where id = $1', [d1])).rows[0].suma);
+  assert.ok(Math.abs(Number(r.suma) - (s1 / 2 + s1 * 0.6 / 2)) < 0.05);
+  assert.ok(Number(r.diferente.diferenta) < 0);
+  assert.equal(r.diferente.fractii.length, 3);
+  assert.ok(r.diferente.fractii.every((f) => Number(f.diferenta_lei) < 0));
+  assert.deepEqual(r.diferente.modificari.map((m) => [m.indicator, Number(m.inainte), Number(m.acum)]), [['Angajați', 10, 6]]);
+  await assert.rejects(ca(A, (q) => q(`select marcheaza_depusa($1, 'SPIT-200', '2026-12-01', null)`, [d2])), /înaintea/);
+  await ca(A, (q) => q(`select marcheaza_depusa($1, 'SPIT-200', '2026-12-12', null)`, [d2]));
+  // scanul înregistrat vine ulterior; plata pe decizia de impunere a rectificativei
+  const ok = await ca(A, async (q) => (await q(`select ataseaza_confirmare_fiscala($1, $2) c`, [d2, await doc('scan-2')])).rows[0].c);
+  assert.equal(ok, false);
+  const z = await ca(A, async (q) => (await q(`insert into decizii_impunere (firma_id, declaratie_id, uat_id, numar, data, perioada, suma)
+    values ($1, $2, $3, 'DZ-2', '2026-12-12', '2027', $4) returning id`, [firmaA, d2, murfatlar, r.suma])).rows[0].id);
+  await ca(A, async (q) => q(`insert into plati (firma_id, decizie_id, data, suma, document_id) values ($1, $2, '2026-12-12', 10, $3)`, [firmaA, z, await doc('op-2')]));
+  assert.ok((await sql('select confirmata_la from declaratii where id = $1', [d2])).rows[0].confirmata_la);
+  // registrul pe 2027: ianuarie–iunie din declarația anuală, iulie–decembrie din rectificativă
+  assert.equal((await sql(`select count(*)::int n from predari where declaratie_id = $1`, [d1])).rows[0].n, 18);
+  assert.equal((await sql(`select count(*)::int n from predari where declaratie_id = $1 and extract(month from data) >= 7`, [d2])).rows[0].n, 18);
+  // a doua rectificativă pe același an (din octombrie, 6 → 8 angajați, pe plus)
+  await ca(A, (q) => q(`update valori_indicatori set valoare = 8 where punct_lucru_id = $1 and an = 2027`, [punct]));
+  const d3 = await gen(await calc(), '2027-10-01');
+  const r3 = (await sql('select * from declaratii where id = $1', [d3])).rows[0];
+  assert.equal(r3.tip, 'rectificativa');
+  assert.equal(r3.rectifica_id, d2);
+  assert.ok(Number(r3.diferente.diferenta) > 0);
+
+  // registrul anual: cât a produs pe fracții și cât a plătit (plățile cu dovadă ale anualei și rectificativei)
+  const reg = (await sql('select * from registru_anual where punct_lucru_id = $1 and an = 2027', [punct])).rows[0];
+  assert.equal(Number(reg.platit), 110);
+  assert.equal(reg.declaratie_id, d2);
+  assert.ok(Number(reg.reziduale_kg) > 0 && Number(reg.biodegradabile_kg) > 0);
+  assert.ok(Math.abs(Number(reg.total_kg) - (Number(reg.reziduale_kg) + Number(reg.reciclabile_kg) + Number(reg.biodegradabile_kg))) < 0.01);
+  assert.equal((await ca(B, async (q) => (await q('select count(*)::int n from registru_anual where punct_lucru_id = $1', [punct])).rows[0].n)), 0);
+  // contract separat cu alt operator pentru un cod: predările lui intră în registru, pe contract și cod
+  const ct = await ca(A, async (q) => (await q(`insert into contracte (firma_id, punct_lucru_id, colector_id, tip, coduri_deseuri, numar, data)
+    values ($1, $2, $3, 'colector_separat', '{15 01 02}', 'CS-PL', '2026-12-01') returning id`, [firmaA, punct, colector])).rows[0].id);
+  const cx = await db.connect();
+  try {
+    await cx.query('begin'); await cx.query('set local session_replication_role = replica');
+    await cx.query(`insert into predari (firma_id, punct_lucru_id, colector_id, contract_id, cod_deseu, cantitate_kg, data, tip_document, numar_document, destinatie)
+      values ($1, $2, $3, $4, '15 01 02', 40, '2027-05-10', 'aviz', 'PL-1', 'reciclare')`, [firmaA, punct, colector, ct]);
+    await cx.query('commit');
+  } finally { cx.release(); }
+  const rc = (await sql(`select * from registru_contracte where punct_lucru_id = $1 and an = 2027 and contract_id = $2`, [punct, ct])).rows;
+  assert.deepEqual(rc.map((x) => [x.numar, x.cod_deseu, Number(x.cantitate_kg)]), [['CS-PL', '15 01 02', 40]]);
+  const reg2 = (await sql('select * from registru_anual where punct_lucru_id = $1 and an = 2027', [punct])).rows[0];
+  assert.equal(Number(reg2.contracte_separate_kg), 40);
+  assert.ok(Math.abs(Number(reg2.uat_kg) + 40 - Number(reg2.total_kg)) < 0.01);
+  assert.equal((await ca(B, async (q) => (await q('select count(*)::int n from registru_contracte where punct_lucru_id = $1', [punct])).rows[0].n)), 0);
+  // pe plus în 2028: ponderea punctului vine din declarația confirmată
+  await ca(A, (q) => q(`insert into valori_indicatori (firma_id, punct_lucru_id, an, indicator_id, valoare) values ($1, $2, 2028, $3, 12)`, [firmaA, punct, ang]));
+  const e28 = await ca(A, async (q) => (await q('select calculeaza_estimare($1, 2028) id', [punct])).rows[0].id);
+  const c28 = (await sql('select detaliu from estimari where id = $1', [e28])).rows[0].detaliu.categorii;
+  assert.ok(c28.every((c) => c.sursa_compozitie.startsWith('Ponderea punctului din declarația confirmată pe 2027')));
+  // altă firmă nu poate confirma sau atașa la declarația firmei A
+  await assert.rejects(ca(B, (q) => q(`select ataseaza_confirmare_fiscala($1, $2)`, [d2, revisal])));
 });
 
 test('densitățile implicite SMID ADI Dobrogea: reziduale 350, reciclabile 150, bio 450 kg/m³', async () => {

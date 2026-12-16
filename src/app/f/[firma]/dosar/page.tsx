@@ -86,7 +86,7 @@ export default async function Dosar({ params, searchParams }: { params: Promise<
 
       <h2 className="mt-6 text-base font-semibold">5. Declarația de impunere, decizia și plățile</h2>
       <ul className="mt-1 list-disc pl-5">
-        {(declaratii ?? []).map((d, i) => <li key={i}>{(d.puncte_lucru as unknown as { denumire: string })?.denumire}: declarație {d.tip} v{d.versiune}, {lei(d.suma)}, {d.stare === "depusa" ? `depusă ${fData(d.depusa_la)} nr. ${d.numar_inregistrare}` : "nedepusă"}</li>)}
+        {(declaratii ?? []).map((d, i) => <li key={i}>{(d.puncte_lucru as unknown as { denumire: string })?.denumire}: {d.tip === "initiala" ? `declarația de impunere anuală ${d.an}` : `declarație de impunere rectificativă nr. ${d.versiune - 1}/${d.an}`}, {lei(d.suma)}, {d.stare === "depusa" ? `depusă ${fData(d.depusa_la)} nr. ${d.numar_inregistrare}` : "nedepusă"}</li>)}
         {(decizii ?? []).map((z, i) => <li key={`z${i}`}>Decizia nr. {z.numar}/{fData(z.data)}: {lei(z.suma)}; plăți: {(z.plati ?? []).map((p: { data: string; suma: number }) => `${fData(p.data)} ${lei(p.suma)}`).join(", ") || "niciuna"}</li>)}
       </ul>
       <p className="mt-6 text-xs text-stone-500">Generat de SalubMediu la {new Date().toLocaleString("ro-RO")}. Copiile documentelor se descarcă din aplicație.</p>

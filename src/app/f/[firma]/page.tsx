@@ -31,7 +31,7 @@ export default async function CeAmDeFacut({ params }: { params: Promise<{ firma:
     const [{ data: valori }, { data: estimari }, { data: declaratii }, { data: decizii }] = await Promise.all([
       sb.from("valori_indicatori").select("punct_lucru_id").eq("an", an).in("punct_lucru_id", ids),
       sb.from("estimari").select("punct_lucru_id, stare").eq("an", an).in("punct_lucru_id", ids),
-      sb.from("declaratii").select("id, punct_lucru_id, an, stare, suma").eq("firma_id", firma),
+      sb.from("declaratii").select("id, punct_lucru_id, an, stare, suma, confirmata_la").eq("firma_id", firma),
       sb.from("decizii_impunere").select("numar, suma, scadente, plati(suma)").eq("firma_id", firma),
     ]);
     for (const p of puncte ?? []) {
@@ -43,6 +43,8 @@ export default async function CeAmDeFacut({ params }: { params: Promise<{ firma:
     }
     for (const d of (declaratii ?? []).filter((d) => d.stare !== "depusa"))
       s.push({ text: `Depune declarația ${d.an} (${lei(d.suma)}) și marchează-o depusă`, link: `/f/${firma}/declaratie?punct=${d.punct_lucru_id}&an=${d.an}`, urgent: true });
+    for (const d of (declaratii ?? []).filter((d) => d.stare === "depusa" && !d.confirmata_la))
+      s.push({ text: `Încarcă scanul declarației ${d.an} înregistrate la organul fiscal și dovada plății`, detaliu: "Abia apoi cantitățile intră în registrul deșeurilor.", link: `/f/${firma}/declaratie?punct=${d.punct_lucru_id}&an=${d.an}` });
     for (const z of decizii ?? []) {
       const platit = (z.plati ?? []).reduce((a: number, p: { suma: number }) => a + Number(p.suma), 0);
       const urm = (z.scadente as { data: string; suma: number }[]).find((x) => x.data >= azi);
