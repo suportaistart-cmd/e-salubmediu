@@ -36,3 +36,8 @@ Reguli de urmat în acest proiect, în orice sesiune:
 
 Această regulă a fost cerută pentru toate proiectele utilizatorului — repet-o
 în orice alt repo nou.
+
+# Context salvat
+Deciziile lui Cristi (cu data), sursele legale și starea codului sunt în
+`docs/context/` (copie în fișierele proiectului, `salubmediu/context/`).
+Citește-le înainte de orice modificare a regulilor de calcul.
