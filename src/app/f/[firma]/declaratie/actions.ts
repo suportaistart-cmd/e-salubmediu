@@ -77,7 +77,8 @@ export async function adaugaDecizie(firmaId: string, _: Stare, form: FormData): 
   const { sb, user } = await contextFirma(firmaId);
   try {
     const declaratieId = String(form.get("declaratie_id"));
-    const { data: d } = await sb.from("declaratii").select("an, puncte_lucru(uat_id)").eq("id", declaratieId).single();
+    const { data: d } = await sb.from("declaratii").select("an, suma, puncte_lucru(uat_id)").eq("id", declaratieId).single();
+    const difera = form.get("difera") === "on";
     if (!d) return { eroare: "Alege declarația." };
     const scadente = String(form.get("scadente") ?? "")
       .split("\n").map((l) => l.trim()).filter(Boolean)
@@ -91,13 +92,13 @@ export async function adaugaDecizie(firmaId: string, _: Stare, form: FormData): 
       numar: String(form.get("numar")).trim(),
       data: String(form.get("data")),
       perioada: String(d.an),
-      suma: Number(String(form.get("suma")).replace(",", ".")),
+      suma: difera ? Number(String(form.get("suma")).replace(",", ".")) : Number(d.suma),
       scadente,
       document_id: documentId,
-      motiv_diferenta: String(form.get("motiv") ?? "").trim() || null,
-      reziduale_mc: mc("reziduale_mc"),
-      reciclabile_mc: mc("reciclabile_mc"),
-      biodegradabile_mc: mc("biodegradabile_mc"),
+      motiv_diferenta: difera ? String(form.get("motiv") ?? "").trim() || null : null,
+      reziduale_mc: difera ? mc("reziduale_mc") : null,
+      reciclabile_mc: difera ? mc("reciclabile_mc") : null,
+      biodegradabile_mc: difera ? mc("biodegradabile_mc") : null,
     });
     if (error) return { eroare: error.message };
   } catch (e) {
