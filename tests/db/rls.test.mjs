@@ -534,6 +534,20 @@ test('deșeuri medicale: coduri 18, stocarea infecțioaselor din intervalul dint
   assert.equal(v, 0);
 });
 
+test('asistent AI: cheia firmei e doar a ei; operatorul o folosește, dar nu o schimbă', async () => {
+  await ca(A, (q) => q(`insert into chei_ai (firma_id, furnizor, cheie_criptata, ultimele4) values ($1, 'anthropic', 'v1:xx', 'abcd')`, [firmaA]));
+  await assert.rejects(ca(opA, (q) => q(`update chei_ai set furnizor = 'openai' where firma_id = $1 returning 1`, [firmaA]).then((r) => { if (!r.rowCount) throw new Error('0'); })));
+  await assert.rejects(ca(B, (q) => q(`insert into chei_ai (firma_id, furnizor, cheie_criptata, ultimele4) values ($1, 'openai', 'v1:yy', 'efgh')`, [firmaA])));
+  const vede = await ca(B, async (q) => (await q(`select count(*)::int n from chei_ai where firma_id = $1`, [firmaA])).rows[0].n);
+  assert.equal(vede, 0);
+  const op = await ca(opA, async (q) => (await q(`select count(*)::int n from chei_ai where firma_id = $1`, [firmaA])).rows[0].n);
+  assert.equal(op, 1);
+  await ca(opA, (q) => q(`insert into utilizari_ai (firma_id, tip) values ($1, 'citire_document')`, [firmaA]));
+  await assert.rejects(ca(B, (q) => q(`insert into utilizari_ai (firma_id, tip) values ($1, 'asistent')`, [firmaA])));
+  assert.equal(await ca(A, async (q) => (await q(`select utilizari_ai_azi($1) n`, [firmaA])).rows[0].n), 1);
+  assert.equal(await ca(B, async (q) => (await q(`select utilizari_ai_azi($1) n`, [firmaA])).rows[0].n), 0);
+});
+
 test('abonamentul expirat lasă doar citirea', async () => {
   await sql(`update firme set stare_abonament = 'expirat' where id = $1`, [firmaB]);
   await assert.rejects(ca(B, (q) => q(

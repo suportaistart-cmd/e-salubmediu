@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { contextFirma, incarcaDocument } from "@/lib/firma";
+import { citesteDocument, configFirma, EroareAI, noteazaUtilizare } from "@/lib/ai";
 
 type Stare = { eroare?: string; ok?: string; avertisment?: string };
 
@@ -60,4 +61,86 @@ export async function stergePredare(firmaId: string, id: string) {
   const { sb } = await contextFirma(firmaId);
   await sb.from("predari").delete().eq("id", id).eq("sursa", "document");
   revalidatePath(`/f/${firmaId}/predari`);
+}
+
+
+// Modulul Asistent AI: citește poza documentului și întoarce câmpurile găsite. Nu salvează nimic.
+// Valorile trec prin aceleași verificări ca la completarea manuală; firma le vede și apasă „Salvează”.
+export type Precompletare = {
+  contract_id?: string;
+  cod_deseu?: string;
+  cantitate_kg?: number;
+  data?: string;
+  tip_document?: string;
+  numar_document?: string;
+};
+export type RezultatCitire = { campuri?: Precompletare; necitite?: string[]; atentie?: string[]; eroare?: string };
+
+const cifre = (s: string | null | undefined) => (s ?? "").replace(/\D/g, "");
+const nume = (s: string | null | undefined) =>
+  (s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(s\.?c\.?|s\.?r\.?l\.?|s\.?a\.?)\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+export async function citesteDocumentPredare(firmaId: string, form: FormData): Promise<RezultatCitire> {
+  const { sb } = await contextFirma(firmaId);
+  const fisier = form.get("document");
+  if (!(fisier instanceof File) || fisier.size === 0) return { eroare: "Alege poza documentului." };
+  let c;
+  try {
+    const cfg = await configFirma(sb, firmaId);
+    if (!cfg) return { eroare: "Modulul Asistent AI nu este activ. Completează câmpurile manual." };
+    await noteazaUtilizare(sb, firmaId, "citire_document");
+    c = await citesteDocument(cfg, fisier);
+  } catch (e) {
+    return { eroare: `${e instanceof EroareAI ? e.message : "Documentul nu a putut fi citit."} Completează câmpurile manual.` };
+  }
+
+  const campuri: Precompletare = {};
+  const atentie: string[] = [];
+  if (c.tip_document) campuri.tip_document = c.tip_document;
+  if (c.numar_document) campuri.numar_document = c.numar_document;
+
+  const azi = new Date().toISOString().slice(0, 10);
+  if (c.data && /^\d{4}-\d{2}-\d{2}$/.test(c.data) && !Number.isNaN(Date.parse(c.data))) {
+    if (c.data > azi) atentie.push(`Data citită (${c.data}) e în viitor: verific-o pe document.`);
+    else campuri.data = c.data;
+  }
+
+  if (c.cod_deseu) {
+    const d = cifre(c.cod_deseu);
+    if (d.length === 6) {
+      const cod = `${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, 6)}`;
+      const { data: gasit } = await sb.from("coduri_deseuri").select("cod").eq("cod", cod).maybeSingle();
+      if (gasit) campuri.cod_deseu = gasit.cod;
+      else atentie.push(`Codul citit (${c.cod_deseu}) nu există în lista HG 856/2002.`);
+    }
+  }
+
+  if (c.cantitate != null) campuri.cantitate_kg = Math.round((c.unitate === "t" ? c.cantitate * 1000 : c.cantitate) * 1000) / 1000;
+
+  // Colectorul: întâi după CUI, apoi după denumire, doar între contractele firmei.
+  const { data: contracte } = await sb.from("contracte")
+    .select("id, colector_id, coduri_deseuri, colectori(cui, denumire), colectori_propusi(cui, denumire)").eq("firma_id", firmaId);
+  type Ctr = { id: string; colector_id: string | null; coduri_deseuri: string[]; colectori: { cui: string; denumire: string } | null; colectori_propusi: { cui: string; denumire: string } | null };
+  const lista = (contracte ?? []) as unknown as Ctr[];
+  const cui = cifre(c.colector_cui);
+  let potrivite = cui ? lista.filter((k) => cifre(k.colectori?.cui ?? k.colectori_propusi?.cui) === cui) : [];
+  if (potrivite.length === 0 && c.colector_denumire) {
+    const n = nume(c.colector_denumire);
+    potrivite = n ? lista.filter((k) => { const m = nume(k.colectori?.denumire ?? k.colectori_propusi?.denumire); return m && (m.includes(n) || n.includes(m)); }) : [];
+  }
+  const contract = potrivite.find((k) => campuri.cod_deseu && k.coduri_deseuri?.includes(campuri.cod_deseu)) ?? potrivite[0];
+  if (contract) campuri.contract_id = contract.id;
+  else if (c.colector_cui || c.colector_denumire)
+    atentie.push(`Colectorul de pe document (${[c.colector_denumire, c.colector_cui && `CUI ${c.colector_cui}`].filter(Boolean).join(", ")}) nu are contract cu firma în platformă.`);
+
+  if (contract?.colector_id && campuri.tip_document && campuri.numar_document && campuri.cod_deseu) {
+    const { data: folosit } = await sb.rpc("document_deja_folosit", { p_colector: contract.colector_id, p_tip: campuri.tip_document, p_numar: campuri.numar_document, p_cod: campuri.cod_deseu });
+    if (folosit) atentie.push("Acest document este deja înregistrat. Un document se folosește o singură dată.");
+  }
+
+  const etichete: Record<keyof Precompletare, string> = {
+    contract_id: "colectorul", cod_deseu: "codul deșeului", cantitate_kg: "cantitatea", data: "data", tip_document: "tipul documentului", numar_document: "numărul documentului",
+  };
+  const necitite = (Object.keys(etichete) as (keyof Precompletare)[]).filter((k) => campuri[k] == null).map((k) => etichete[k]);
+  return { campuri, necitite, atentie };
 }

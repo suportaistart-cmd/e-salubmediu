@@ -1,9 +1,10 @@
 "use client";
-import { useActionState, useRef, useState, useEffect } from "react";
-import { adaugaPredare } from "./actions";
+import { useActionState, useRef, useState, useEffect, useTransition } from "react";
+import { adaugaPredare, citesteDocumentPredare, type RezultatCitire } from "./actions";
 import { Buton, Camp, Mesaj, inputCls } from "@/components/ui";
 
 type Cod = { cod: string; denumire: string; periculos: boolean };
+type Recurenta = { punct_lucru_id: string; contract_id: string; cod_deseu: string; tip_document: string; mijloc_transport: string };
 
 export function FormPredare(p: {
   firmaId: string;
@@ -11,16 +12,66 @@ export function FormPredare(p: {
   contracte: { id: string; eticheta: string; coduri: string[] }[];
   coduri: Cod[];
   densitati: Record<string, number>;
+  recurente: Recurenta[];
+  citireAI: boolean;
 }) {
-  const [stare, actiune, inLucru] = useActionState(adaugaPredare.bind(null, p.firmaId), {});
   const [punct, setPunct] = useState(p.puncte[0]?.id ?? "");
   const [contract, setContract] = useState(p.contracte[0]?.id ?? "");
   const [cod, setCod] = useState("");
   const [mod, setMod] = useState<"kg" | "volum">("kg");
   const [volum, setVolum] = useState(120);
   const [nr, setNr] = useState(1);
+  const [cantitate, setCantitate] = useState("");
+  const [data, setData] = useState("");
+  const [tipDoc, setTipDoc] = useState("aviz");
+  const [nrDoc, setNrDoc] = useState("");
+  const [mijloc, setMijloc] = useState("AS");
+  const [citire, setCitire] = useState<RezultatCitire | null>(null);
+  const [citesc, startCitire] = useTransition();
+  const [stare, actiune, inLucru] = useActionState(async (prev: Awaited<ReturnType<typeof adaugaPredare>>, fd: FormData) => {
+    const r = await adaugaPredare(p.firmaId, prev, fd);
+    if (r.ok) { setCantitate(""); setData(""); setNrDoc(""); setCitire(null); }
+    return r;
+  }, {});
   const form = useRef<HTMLFormElement>(null);
+  const poza = useRef<HTMLInputElement>(null);
   useEffect(() => { if (stare.ok) form.current?.reset(); }, [stare]);
+
+  // Cu modulul Asistent AI activ, poza (deja micșorată) se citește și completează câmpurile.
+  const { citireAI, firmaId } = p;
+  useEffect(() => {
+    const el = poza.current;
+    if (!citireAI || !el) return;
+    const laFisier = () => {
+      const f = el.files?.[0];
+      if (!f) return;
+      startCitire(async () => {
+        const fd = new FormData();
+        fd.set("document", f);
+        const r = await citesteDocumentPredare(firmaId, fd);
+        const c = r.campuri ?? {};
+        if (c.contract_id) setContract(c.contract_id);
+        if (c.cod_deseu) setCod(c.cod_deseu);
+        if (c.cantitate_kg != null) { setMod("kg"); setCantitate(String(c.cantitate_kg)); }
+        if (c.data) setData(c.data);
+        if (c.tip_document) setTipDoc(c.tip_document);
+        if (c.numar_document) setNrDoc(c.numar_document);
+        setCitire(r);
+      });
+    };
+    el.addEventListener("fisier-pregatit", laFisier);
+    return () => el.removeEventListener("fisier-pregatit", laFisier);
+  }, [citireAI, firmaId]);
+
+  function folosesteRecurenta(r: Recurenta) {
+    setPunct(r.punct_lucru_id); setContract(r.contract_id); setCod(r.cod_deseu);
+    setTipDoc(r.tip_document); setMijloc(r.mijloc_transport); setMod("kg");
+    setCantitate(""); setData(""); setNrDoc(""); setCitire(null);
+    if (poza.current) poza.current.value = "";
+    form.current?.querySelector<HTMLInputElement>("input[name=cantitate_kg]")?.focus();
+  }
+  const eticheta = (id: string) => p.contracte.find((c) => c.id === id)?.eticheta.split(" (")[0] ?? "";
+  const punctNume = (id: string) => p.puncte.find((x) => x.id === id)?.denumire ?? "";
 
   const tipice = p.puncte.find((x) => x.id === punct)?.tipice ?? [];
   const dinContract = p.contracte.find((c) => c.id === contract)?.coduri ?? [];
@@ -35,6 +86,20 @@ export function FormPredare(p: {
   return (
     <form ref={form} action={actiune} className="grid gap-4 md:grid-cols-3">
       <input type="hidden" name="mod" value={mod} />
+      {p.recurente.length > 0 && (
+        <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm md:col-span-3">
+          <p className="mb-2 font-medium">Predări obișnuite, încă neînregistrate luna aceasta</p>
+          <ul className="space-y-1">
+            {p.recurente.map((r) => (
+              <li key={`${r.punct_lucru_id}|${r.contract_id}|${r.cod_deseu}`} className="flex flex-wrap items-center gap-2">
+                <span><span className="font-mono">{r.cod_deseu}</span> către {eticheta(r.contract_id)}{p.puncte.length > 1 ? ` · ${punctNume(r.punct_lucru_id)}` : ""}</span>
+                <button type="button" onClick={() => folosesteRecurenta(r)} className="text-green-800 underline">Completează</button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-stone-500">Se completează colectorul și codul. Tu pui cantitatea, data, numărul documentului și poza lui.</p>
+        </div>
+      )}
       <Camp eticheta="Punct de lucru">
         <select name="punct_lucru_id" value={punct} onChange={(e) => setPunct(e.target.value)} className={inputCls}>
           {p.puncte.map((x) => <option key={x.id} value={x.id}>{x.denumire}</option>)}
@@ -57,7 +122,7 @@ export function FormPredare(p: {
           <label className="flex items-center gap-1"><input type="radio" checked={mod === "volum"} onChange={() => setMod("volum")} /> Știu doar pubelele / containerele</label>
         </div>
         {mod === "kg" ? (
-          <input name="cantitate_kg" type="number" step="0.001" min="0.001" required placeholder="kg" className={`${inputCls} max-w-xs`} />
+          <input name="cantitate_kg" type="number" step="0.001" min="0.001" required placeholder="kg" value={cantitate} onChange={(e) => setCantitate(e.target.value)} className={`${inputCls} max-w-xs`} />
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <input name="nr_recipiente" type="number" min={1} value={nr} onChange={(e) => setNr(Number(e.target.value))} className={`${inputCls} w-20`} />
@@ -70,22 +135,37 @@ export function FormPredare(p: {
           </div>
         )}
       </div>
-      <Camp eticheta="Data predării"><input name="data" type="date" required max={new Date().toISOString().slice(0, 10)} className={inputCls} /></Camp>
+      <Camp eticheta="Data predării"><input name="data" type="date" required max={new Date().toISOString().slice(0, 10)} value={data} onChange={(e) => setData(e.target.value)} className={inputCls} /></Camp>
       <Camp eticheta="Document de predare">
-        <select name="tip_document" className={inputCls}>
+        <select name="tip_document" value={tipDoc} onChange={(e) => setTipDoc(e.target.value)} className={inputCls}>
           <option>aviz</option><option>bon de cântar</option><option>factură</option><option>proces-verbal</option><option>formular HG 1061</option>
         </select>
       </Camp>
-      <Camp eticheta="Număr document"><input name="numar_document" required className={inputCls} /></Camp>
+      <Camp eticheta="Număr document"><input name="numar_document" required value={nrDoc} onChange={(e) => setNrDoc(e.target.value)} className={inputCls} /></Camp>
       <Camp eticheta="Mijlocul de transport" ajutor="HG 856/2002, Anexa 1. De regulă colectorul vine cu autospeciala.">
-        <select name="mijloc_transport" defaultValue="AS" className={inputCls}>
+        <select name="mijloc_transport" value={mijloc} onChange={(e) => setMijloc(e.target.value)} className={inputCls}>
           <option value="AS">AS – autospecială</option><option value="AN">AN – auto nespecial</option>
           <option value="H">H – transport hidraulic</option><option value="CF">CF – cale ferată</option><option value="A">A – altele</option>
         </select>
       </Camp>
-      <Camp eticheta="Poza documentului" ajutor="Fotografiază avizul sau bonul cu telefonul.">
-        <input name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
-      </Camp>
+      <div className={p.citireAI ? "md:col-span-3" : ""}>
+        <Camp eticheta="Poza documentului" ajutor={p.citireAI
+          ? "Fotografiază avizul, bonul sau factura. Asistentul AI completează câmpurile de mai sus; tu verifici și salvezi."
+          : "Fotografiază avizul sau bonul cu telefonul."}>
+          <input ref={poza} name="document" type="file" accept="image/*,application/pdf" capture="environment" className="block w-full text-sm" />
+        </Camp>
+        {citesc && <p className="mt-2 text-sm text-stone-600">Citesc documentul…</p>}
+        {citire?.eroare && <div className="mt-2"><Mesaj tip="atentie">{citire.eroare}</Mesaj></div>}
+        {citire && !citire.eroare && (
+          <div className="mt-2 space-y-2">
+            <Mesaj tip="ok">
+              Am completat câmpurile din document. Verifică-le și apasă „Salvează predarea”.
+              {citire.necitite && citire.necitite.length > 0 && ` Nu am putut citi: ${citire.necitite.join(", ")}.`}
+            </Mesaj>
+            {citire.atentie?.map((a) => <Mesaj key={a} tip="atentie">{a}</Mesaj>)}
+          </div>
+        )}
+      </div>
       <div className="space-y-3 md:col-span-3">
         {stare.eroare && <Mesaj tip="eroare">{stare.eroare}</Mesaj>}
         {stare.ok && <Mesaj tip="ok">{stare.ok}</Mesaj>}

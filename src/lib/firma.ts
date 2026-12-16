@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { utilizatorCurent } from "@/lib/supabase/server";
+import { POZA_MAX_OCTETI } from "@/lib/limite";
 
 export type Rol = "admin_firma" | "operator" | "consultant";
 
@@ -30,6 +31,8 @@ export async function incarcaDocument(
   tip: string,
 ): Promise<string | null> {
   if (!fisier || fisier.size === 0) return null;
+  if (fisier.type.startsWith("image/") && fisier.size > POZA_MAX_OCTETI)
+    throw new Error("Poza e la rezoluție prea mare (peste 1 MB). Fă o poză nouă din platformă sau încarcă documentul ca PDF.");
   const buf = new Uint8Array(await fisier.arrayBuffer());
   const hashBuf = await crypto.subtle.digest("SHA-256", buf);
   const hash = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
