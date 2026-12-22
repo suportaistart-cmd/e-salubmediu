@@ -814,3 +814,19 @@ test('registrul: maximul dintre tomberoanele bifate și declarația în vigoare;
   // firma B nu vede tomberoanele firmei A în evidență
   assert.equal(await ca(B, async (q) => (await q(`select count(*)::int n from predari_efective where punct_lucru_id = $1`, [punctA])).rows[0].n), 0);
 });
+
+test('copia documentului se poate adăuga la o predare și în luna închisă; doar un document al firmei, fără alte schimbări', async () => {
+  const docNou = async (firma, u, h) => (await sql(`insert into documente (firma_id, tip, cale_storage, hash, incarcat_de) values ($1, 'document_predare', $2, $2, $3) returning id`, [firma, h, u])).rows[0].id;
+  const id = await ca(A, async (q) => (await q(`insert into predari (firma_id, punct_lucru_id, colector_id, cod_deseu, cantitate_kg, data, tip_document, numar_document)
+    values ($1, $2, $3, '15 01 01', 40, '2018-05-10', 'aviz', 'DOV-1') returning id`, [firmaA, punctA, colector])).rows[0].id);
+  await ca(A, (q) => q(`select inchide_luna($1, '2018-05-01')`, [punctA]));
+  const dA = await docNou(firmaA, A, 'dov-a'), dB = await docNou(firmaB, B, 'dov-b');
+  await assert.rejects(ca(A, (q) => q('update predari set document_id = $2 where id = $1', [id, dB])), /nu aparține firmei/);
+  await assert.rejects(ca(A, (q) => q('update predari set document_id = $2, cantitate_kg = 90 where id = $1', [id, dA])), /închisă/);
+  assert.equal(await ca(B, async (q) => (await q('update predari set document_id = $2 where id = $1', [id, dB])).rowCount), 0);
+  await ca(A, (q) => q('update predari set document_id = $2 where id = $1', [id, dA]));
+  const { rows } = await sql('select document_id, cantitate_kg::float kg from predari where id = $1', [id]);
+  assert.deepEqual(rows[0], { document_id: dA, kg: 40 });
+  // copia odată pusă nu se mai schimbă în luna închisă
+  await assert.rejects(ca(A, (q) => q('update predari set document_id = null where id = $1', [id])), /închisă/);
+});
